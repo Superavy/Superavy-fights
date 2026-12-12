@@ -1,0 +1,3637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>SUPERAVY SHOWDOWN: 1V1 ARENA | Superavy Games</title>
+<!-- PeerJS WebRTC DataChannel library for zero-server Online Room P2P play -->
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  :root {
+    --gold-300: #fde047;
+    --gold-400: #ffd24c;
+    --gold-500: #f5b700;
+    --navy-950: #030814;
+    --navy-900: #071229;
+    --navy-800: #0e224d;
+    --crimson-500: #ef4444;
+    --violet-400: #c084fc;
+    --cyan-400: #38bdf8;
+    --emerald-400: #34d399;
+    --silver-200: #e2e8f0;
+    --silver-300: #cbd5e1;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background-color: var(--navy-950);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #ffffff;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  #game-shell {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  canvas#arenaCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: #071229;
+    touch-action: none;
+  }
+
+  /* ==========================================================================
+     TOP ARCADE 1V1 FIGHTING HUD
+     ========================================================================== */
+  #fight-hud {
+    position: absolute;
+    top: max(8px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    z-index: 15;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .hud-top-row {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .fighter-hud-col {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .fighter-hud-col.p2 {
+    align-items: flex-end;
+  }
+
+  .fighter-name-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .fighter-hud-col.p2 .fighter-name-row {
+    flex-direction: row-reverse;
+  }
+
+  .fighter-tag {
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: #ffffff;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .round-stars {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .star-medal {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1.5px solid rgba(255, 255, 255, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9px;
+    color: transparent;
+    transition: all 0.2s ease;
+  }
+
+  .star-medal.won {
+    background: radial-gradient(circle, #fef08a 0%, #f59e0b 100%);
+    border-color: #ffffff;
+    color: #091324;
+    box-shadow: 0 0 10px rgba(255, 210, 76, 0.9);
+  }
+
+  .hp-outer {
+    width: 100%;
+    height: 16px;
+    background: rgba(5, 10, 24, 0.92);
+    border: 2px solid var(--gold-400);
+    border-radius: 8px;
+    padding: 2px;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+  }
+
+  .hp-trail {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    width: calc(100% - 4px);
+    background: #dc2626;
+    border-radius: 4px;
+    transition: width 0.22s ease-out;
+  }
+
+  .hp-fill {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    width: calc(100% - 4px);
+    border-radius: 4px;
+    transition: width 0.06s linear;
+  }
+
+  .fighter-hud-col.p1 .hp-trail,
+  .fighter-hud-col.p1 .hp-fill {
+    right: 2px;
+    transform-origin: right center;
+  }
+
+  .fighter-hud-col.p1 .hp-fill {
+    background: linear-gradient(90deg, #10b981 0%, #34d399 45%, #fde047 100%);
+  }
+
+  .fighter-hud-col.p2 .hp-trail,
+  .fighter-hud-col.p2 .hp-fill {
+    left: 2px;
+    transform-origin: left center;
+  }
+
+  .fighter-hud-col.p2 .hp-fill {
+    background: linear-gradient(270deg, #10b981 0%, #34d399 45%, #fde047 100%);
+  }
+
+  .hp-fill.danger {
+    background: linear-gradient(90deg, #991b1b 0%, #ef4444 50%, #f97316 100%) !important;
+  }
+
+  .center-clock-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: linear-gradient(180deg, #112654 0%, #050d21 100%);
+    border: 2px solid var(--gold-400);
+    border-radius: 12px;
+    padding: 3px 10px 4px;
+    min-width: 64px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7);
+  }
+
+  .round-badge {
+    font-size: 8px;
+    font-weight: 900;
+    letter-spacing: 0.8px;
+    color: var(--gold-400);
+    text-transform: uppercase;
+  }
+
+  #round-timer {
+    font-size: 21px;
+    font-weight: 900;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+    color: #ffffff;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  }
+
+  #round-timer.low {
+    color: #f87171;
+  }
+
+  .hud-sub-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .mode-pill {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: rgba(6, 15, 34, 0.85);
+    border: 1px solid rgba(255, 210, 76, 0.42);
+    color: var(--silver-200);
+  }
+
+  .hud-top-btns {
+    display: flex;
+    gap: 6px;
+    pointer-events: auto;
+  }
+
+  .mini-icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: rgba(6, 15, 34, 0.88);
+    border: 1.5px solid rgba(255, 210, 76, 0.55);
+    color: #ffffff;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .mini-icon-btn:active {
+    transform: scale(0.92);
+  }
+
+  /* ==========================================================================
+     3-SEGMENT SUPER ENERGY METERS
+     ========================================================================== */
+  #super-meters-bar {
+    position: absolute;
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(136px, calc(env(safe-area-inset-bottom) + 128px));
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    pointer-events: none;
+    z-index: 14;
+  }
+
+  .super-meter-box {
+    flex: 1;
+    max-width: 240px;
+    background: rgba(4, 10, 24, 0.86);
+    border: 1.5px solid rgba(56, 189, 248, 0.55);
+    border-radius: 9px;
+    padding: 3px 6px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+  }
+
+  .super-meter-box.maxed {
+    border-color: var(--gold-400);
+    box-shadow: 0 0 16px rgba(255, 210, 76, 0.75);
+  }
+
+  .super-meter-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 8.5px;
+    font-weight: 900;
+    letter-spacing: 0.6px;
+    color: #7dd3fc;
+    margin-bottom: 2px;
+  }
+
+  .super-meter-box.maxed .super-meter-label {
+    color: var(--gold-400);
+  }
+
+  .super-segments {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+    height: 7px;
+  }
+
+  .seg-track {
+    background: rgba(15, 23, 42, 0.95);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .seg-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #0284c7, #38bdf8, #fde047);
+    transition: width 0.08s linear;
+  }
+
+  .super-meter-box.maxed .seg-fill {
+    background: linear-gradient(90deg, #f59e0b, #fde047, #ffffff);
+  }
+
+  /* ==========================================================================
+     ANNOUNCER BANNER (ROUND 1 / FIGHT! / K.O.!)
+     ========================================================================== */
+  #announcer-banner {
+    position: absolute;
+    top: 34%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.85);
+    text-align: center;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    z-index: 22;
+    width: 92vw;
+  }
+
+  #announcer-banner.visible {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+
+  #announcer-main {
+    font-size: clamp(32px, 8vw, 56px);
+    font-weight: 900;
+    font-style: italic;
+    letter-spacing: 2px;
+    line-height: 1;
+    background: linear-gradient(180deg, #ffffff 10%, #ffd24c 52%, #dc2626 95%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.95));
+  }
+
+  #announcer-sub {
+    margin-top: 4px;
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 1.5px;
+    color: #ffffff;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+    text-transform: uppercase;
+  }
+
+  /* ==========================================================================
+     MOBILE / TOUCH ARCADE FIGHT PAD (PUNCH, KICK, LASER, SUPER)
+     ========================================================================== */
+  #touch-fight-pad {
+    position: absolute;
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+    z-index: 16;
+  }
+
+  .dpad-cluster {
+    display: grid;
+    grid-template-columns: repeat(3, 52px);
+    grid-template-rows: repeat(2, 52px);
+    gap: 6px;
+    pointer-events: auto;
+  }
+
+  .pad-btn {
+    border-radius: 14px;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    background: rgba(7, 18, 41, 0.84);
+    color: #ffffff;
+    font-family: inherit;
+    font-weight: 900;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    touch-action: none;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.65);
+    transition: transform 0.06s ease, background 0.08s ease;
+  }
+
+  .pad-btn:active,
+  .pad-btn.pressed {
+    transform: scale(0.91);
+    border-color: var(--gold-400);
+    background: rgba(29, 66, 138, 0.94);
+  }
+
+  .pad-btn .glyph {
+    font-size: 18px;
+    line-height: 1;
+  }
+
+  .pad-btn .lbl {
+    font-size: 8.5px;
+    letter-spacing: 0.4px;
+    margin-top: 2px;
+    text-transform: uppercase;
+  }
+
+  #btn-pad-up {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  #btn-pad-dash {
+    grid-column: 3;
+    grid-row: 1;
+    border-color: rgba(56, 189, 248, 0.6);
+  }
+
+  #btn-pad-left {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  #btn-pad-block {
+    grid-column: 2;
+    grid-row: 2;
+    border-color: rgba(96, 165, 250, 0.7);
+  }
+
+  #btn-pad-right {
+    grid-column: 3;
+    grid-row: 2;
+  }
+
+  .action-diamond {
+    display: grid;
+    grid-template-columns: repeat(2, 62px);
+    grid-template-rows: repeat(2, 54px);
+    gap: 7px;
+    pointer-events: auto;
+  }
+
+  #btn-act-punch {
+    background: radial-gradient(circle at 35% 30%, #38bdf8 0%, #0284c7 75%, #0c4a6e 100%);
+    border-color: #bae6fd;
+  }
+
+  #btn-act-kick {
+    background: radial-gradient(circle at 35% 30%, #fb923c 0%, #ea580c 75%, #7c2d12 100%);
+    border-color: #fed7aa;
+  }
+
+  #btn-act-laser {
+    background: radial-gradient(circle at 35% 30%, #f472b6 0%, #db2777 75%, #831843 100%);
+    border-color: #fbcfe8;
+  }
+
+  #btn-act-super {
+    background: radial-gradient(circle at 35% 30%, #64748b 0%, #334155 80%, #0f172a 100%);
+    border-color: rgba(255, 255, 255, 0.35);
+    color: #cbd5e1;
+  }
+
+  #btn-act-super.ready {
+    background: radial-gradient(circle at 35% 30%, #fef08a 0%, #f59e0b 65%, #b45309 100%);
+    border-color: #ffffff;
+    color: #091324;
+    box-shadow: 0 0 20px rgba(255, 210, 76, 0.9);
+  }
+
+  /* ==========================================================================
+     MAIN TITLE, PEERJS LOBBY & FIGHTER SELECT OVERLAYS
+     ========================================================================== */
+  .overlay-modal {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at center, rgba(11, 27, 61, 0.95) 0%, rgba(3, 8, 20, 0.98) 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+    z-index: 40;
+    touch-action: manipulation;
+  }
+
+  .overlay-modal.hidden {
+    display: none !important;
+  }
+
+  .modal-card {
+    width: 100%;
+    max-width: 730px;
+    max-height: 96dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    background: linear-gradient(180deg, #0e224d 0%, #061024 100%);
+    border: 2px solid var(--gold-400);
+    border-radius: 18px;
+    padding: 13px 14px 15px;
+    text-align: center;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.9), 0 0 32px rgba(245, 183, 0, 0.25);
+    touch-action: manipulation;
+  }
+
+  .superavy-oval {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 15px;
+    border-radius: 999px;
+    background: #141923;
+    border: 2px solid #dc2626;
+    box-shadow: 0 0 0 2px #0f172a;
+    color: #fef3c7;
+    font-size: 10.5px;
+    font-weight: 900;
+    font-style: italic;
+    letter-spacing: 0.8px;
+    margin-bottom: 4px;
+  }
+
+  .main-title {
+    font-size: clamp(20px, 4.8vw, 30px);
+    font-weight: 900;
+    letter-spacing: 1px;
+    line-height: 1.08;
+    background: linear-gradient(180deg, #ffffff 12%, #ffd24c 58%, #f59e0b 96%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.85));
+    margin-bottom: 3px;
+  }
+
+  .main-sub {
+    font-size: 11px;
+    color: var(--silver-300);
+    margin-bottom: 9px;
+  }
+
+  /* 3 GAME MODE TABS */
+  .mode-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+    margin-bottom: 9px;
+  }
+
+  .mode-tab-btn {
+    padding: 9px 6px;
+    border-radius: 11px;
+    border: 1.5px solid rgba(203, 213, 225, 0.28);
+    background: rgba(5, 13, 30, 0.85);
+    color: var(--silver-200);
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 900;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: all 0.14s ease;
+  }
+
+  .mode-tab-btn.active {
+    background: linear-gradient(180deg, #ffe07d 0%, #f5b700 100%);
+    border-color: #ffffff;
+    color: #091324;
+    box-shadow: 0 0 14px rgba(255, 210, 76, 0.5);
+  }
+
+  /* PEERJS ONLINE ROOM LOBBY */
+  #online-lobby-panel {
+    background: rgba(4, 10, 24, 0.92);
+    border: 1.5px solid rgba(56, 189, 248, 0.55);
+    border-radius: 13px;
+    padding: 10px 11px;
+    margin-bottom: 9px;
+    text-align: left;
+  }
+
+  #online-lobby-panel.hidden {
+    display: none;
+  }
+
+  .online-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .room-input {
+    flex: 1;
+    min-width: 115px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    border: 1.5px solid rgba(148, 163, 184, 0.45);
+    background: #071229;
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .small-action-btn {
+    padding: 8px 11px;
+    border-radius: 9px;
+    border: 1.5px solid rgba(255, 255, 255, 0.35);
+    background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+    color: #041322;
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 900;
+    cursor: pointer;
+    touch-action: manipulation;
+    white-space: nowrap;
+  }
+
+  .small-action-btn.gold {
+    background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+  }
+
+  .small-action-btn.green {
+    background: linear-gradient(180deg, #6ee7b7 0%, #10b981 100%);
+  }
+
+  .small-action-btn.slate {
+    background: linear-gradient(180deg, #cbd5e1 0%, #64748b 100%);
+  }
+
+  /* HOST ROOM SHARE CARD */
+  #host-room-card {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(14, 34, 77, 0.85);
+    border: 1px solid rgba(255, 210, 76, 0.45);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  #host-room-card.hidden {
+    display: none;
+  }
+
+  .room-code-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .room-code-big {
+    font-size: 16px;
+    font-weight: 900;
+    letter-spacing: 1.5px;
+    color: var(--gold-400);
+  }
+
+  .invite-url-box {
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 7px;
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    background: #040a18;
+    color: #bae6fd;
+    font-size: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .share-btn-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  #online-status-text {
+    margin-top: 7px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #7dd3fc;
+    line-height: 1.35;
+  }
+
+  /* P1 / P2 SLOT SELECTOR BAR */
+  .slot-selector-bar {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+
+  .slot-pill {
+    padding: 5px 12px;
+    border-radius: 99px;
+    border: 1.5px solid rgba(255, 255, 255, 0.25);
+    background: rgba(6, 15, 34, 0.85);
+    color: var(--silver-200);
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 900;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .slot-pill.active-p1 {
+    border-color: #38bdf8;
+    background: rgba(2, 132, 199, 0.35);
+    color: #bae6fd;
+  }
+
+  .slot-pill.active-p2 {
+    border-color: #f87171;
+    background: rgba(220, 38, 38, 0.35);
+    color: #fecaca;
+  }
+
+  /* 4-FIGHTER ROSTER GRID */
+  .roster-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .fighter-card {
+    position: relative;
+    background: linear-gradient(180deg, rgba(16, 38, 82, 0.94) 0%, rgba(5, 13, 30, 0.98) 100%);
+    border: 2px solid rgba(203, 213, 225, 0.25);
+    border-radius: 13px;
+    padding: 6px 5px 7px;
+    cursor: pointer;
+    touch-action: manipulation;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: #ffffff;
+    font-family: inherit;
+    transition: transform 0.12s ease, border-color 0.14s ease;
+  }
+
+  .fighter-card:active {
+    transform: scale(0.96);
+  }
+
+  .fighter-card.p1-picked {
+    border-color: #38bdf8;
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.55);
+  }
+
+  .fighter-card.p2-picked {
+    border-color: #ef4444;
+    box-shadow: 0 0 16px rgba(239, 68, 68, 0.55);
+  }
+
+  .fighter-card.p1-picked.p2-picked {
+    border-color: var(--gold-400);
+    box-shadow: 0 0 18px rgba(255, 210, 76, 0.65);
+  }
+
+  .pick-badges {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    right: 5px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .pick-tag {
+    font-size: 8px;
+    font-weight: 900;
+    padding: 1.5px 5px;
+    border-radius: 6px;
+    display: none;
+  }
+
+  .fighter-card.p1-picked .pick-tag.p1 {
+    display: inline-block;
+    background: #38bdf8;
+    color: #041322;
+  }
+
+  .fighter-card.p2-picked .pick-tag.p2 {
+    display: inline-block;
+    background: #ef4444;
+    color: #ffffff;
+  }
+
+  .portrait-frame {
+    width: 100%;
+    max-width: 98px;
+    aspect-ratio: 1 / 1.05;
+    border-radius: 9px;
+    overflow: hidden;
+    margin-bottom: 5px;
+    border: 1.5px solid rgba(255, 255, 255, 0.18);
+    background: #050c1d;
+    pointer-events: none;
+  }
+
+  .portrait-frame canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+  }
+
+  .f-card-name {
+    font-size: 10.5px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    pointer-events: none;
+  }
+
+  .f-card-style {
+    font-size: 8px;
+    font-weight: 800;
+    color: var(--gold-400);
+    margin-top: 1px;
+    pointer-events: none;
+  }
+
+  /* MOVE LIST PREVIEW BOX */
+  .movelist-box {
+    background: rgba(4, 10, 24, 0.85);
+    border: 1px solid rgba(255, 210, 76, 0.32);
+    border-radius: 11px;
+    padding: 7px 10px;
+    margin-bottom: 9px;
+    text-align: left;
+  }
+
+  .movelist-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 5px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  #preview-fighter-name {
+    font-size: 11px;
+    font-weight: 900;
+    color: var(--gold-400);
+    text-transform: uppercase;
+  }
+
+  #preview-matchup-summary {
+    font-size: 10px;
+    font-weight: 800;
+    color: #7dd3fc;
+  }
+
+  .moves-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+  }
+
+  .move-chip {
+    background: rgba(16, 38, 82, 0.65);
+    border: 1px solid rgba(203, 213, 225, 0.15);
+    border-radius: 8px;
+    padding: 5px 6px;
+  }
+
+  .move-chip strong {
+    display: block;
+    font-size: 9px;
+    color: #ffffff;
+    margin-bottom: 1px;
+  }
+
+  .move-chip span {
+    display: block;
+    font-size: 8.5px;
+    color: var(--silver-300);
+    line-height: 1.2;
+  }
+
+  .cta-btn {
+    display: block;
+    width: 100%;
+    padding: 13px 16px;
+    border: none;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #ffe07d 0%, #f5b700 55%, #d97706 100%);
+    color: #091324;
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 900;
+    letter-spacing: 0.9px;
+    text-transform: uppercase;
+    cursor: pointer;
+    touch-action: manipulation;
+    box-shadow: 0 6px 20px rgba(245, 183, 0, 0.45);
+  }
+
+  .cta-btn:active {
+    transform: scale(0.97);
+  }
+
+  .cta-btn.locked-ready {
+    background: linear-gradient(180deg, #6ee7b7 0%, #10b981 60%, #047857 100%);
+    color: #03150e;
+    box-shadow: 0 6px 20px rgba(16, 185, 129, 0.5);
+  }
+
+  .controls-footer-hint {
+    margin-top: 6px;
+    font-size: 9.5px;
+    color: var(--silver-300);
+    line-height: 1.35;
+  }
+
+  @media (max-width: 560px) {
+    .roster-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    .moves-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    .dpad-cluster {
+      grid-template-columns: repeat(3, 46px);
+      grid-template-rows: repeat(2, 46px);
+      gap: 4px;
+    }
+    .action-diamond {
+      grid-template-columns: repeat(2, 56px);
+      grid-template-rows: repeat(2, 48px);
+      gap: 5px;
+    }
+    #super-meters-bar {
+      bottom: max(116px, calc(env(safe-area-inset-bottom) + 110px));
+    }
+  }
+</style>
+</head>
+<body>
+<div id="game-shell">
+  <canvas id="arenaCanvas"></canvas>
+
+  <!-- TOP ARCADE 1V1 FIGHTING HUD -->
+  <div id="fight-hud">
+    <div class="hud-top-row">
+      <!-- PLAYER 1 HUD -->
+      <div class="fighter-hud-col p1">
+        <div class="fighter-name-row">
+          <span class="fighter-tag" id="hud-p1-name">P1: SUPERAVY FLYING</span>
+          <div class="round-stars">
+            <span class="star-medal" id="p1-star-1">&#9733;</span>
+            <span class="star-medal" id="p1-star-2">&#9733;</span>
+          </div>
+        </div>
+        <div class="hp-outer">
+          <div class="hp-trail" id="p1-hp-trail"></div>
+          <div class="hp-fill" id="p1-hp-fill"></div>
+        </div>
+      </div>
+
+      <!-- CENTER ROUND & TIMER -->
+      <div class="center-clock-box">
+        <span class="round-badge" id="hud-round-label">ROUND 1</span>
+        <span id="round-timer">60</span>
+      </div>
+
+      <!-- PLAYER 2 / CPU / RIVAL HUD -->
+      <div class="fighter-hud-col p2">
+        <div class="fighter-name-row">
+          <span class="fighter-tag" id="hud-p2-name">CPU: VICTOR V.</span>
+          <div class="round-stars">
+            <span class="star-medal" id="p2-star-1">&#9733;</span>
+            <span class="star-medal" id="p2-star-2">&#9733;</span>
+          </div>
+        </div>
+        <div class="hp-outer">
+          <div class="hp-trail" id="p2-hp-trail"></div>
+          <div class="hp-fill" id="p2-hp-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-sub-row">
+      <span class="mode-pill" id="hud-mode-badge">1P VS CPU &bull; BEST OF 3</span>
+      <div class="hud-top-btns">
+        <button type="button" class="mini-icon-btn" id="btn-mute" title="Toggle Audio">&#128266;</button>
+        <button type="button" class="mini-icon-btn" id="btn-pause" title="Pause Match">&#9208;</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3-SEGMENT SUPER ENERGY METERS -->
+  <div id="super-meters-bar">
+    <div class="super-meter-box" id="p1-super-box">
+      <div class="super-meter-label">
+        <span id="p1-super-name">SOLAR NOVA BEAM</span>
+        <span id="p1-super-pct">0%</span>
+      </div>
+      <div class="super-segments">
+        <div class="seg-track"><div class="seg-fill" id="p1-seg-1"></div></div>
+        <div class="seg-track"><div class="seg-fill" id="p1-seg-2"></div></div>
+        <div class="seg-track"><div class="seg-fill" id="p1-seg-3"></div></div>
+      </div>
+    </div>
+
+    <div class="super-meter-box" id="p2-super-box">
+      <div class="super-meter-label">
+        <span id="p2-super-name">ORBITAL BARRAGE</span>
+        <span id="p2-super-pct">0%</span>
+      </div>
+      <div class="super-segments">
+        <div class="seg-track"><div class="seg-fill" id="p2-seg-1"></div></div>
+        <div class="seg-track"><div class="seg-fill" id="p2-seg-2"></div></div>
+        <div class="seg-track"><div class="seg-fill" id="p2-seg-3"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ANNOUNCER BANNER (ROUND 1 / FIGHT! / K.O.!) -->
+  <div id="announcer-banner">
+    <div id="announcer-main">ROUND 1</div>
+    <div id="announcer-sub">SUPERAVY CITY SKYLINE — HEROES HALL</div>
+  </div>
+
+  <!-- TOUCH / ON-SCREEN ARCADE FIGHT PAD -->
+  <div id="touch-fight-pad">
+    <div class="dpad-cluster">
+      <button type="button" class="pad-btn" id="btn-pad-up" aria-label="Jump">
+        <span class="glyph">&#9650;</span>
+        <span class="lbl">Jump</span>
+      </button>
+      <button type="button" class="pad-btn" id="btn-pad-dash" aria-label="Dash Evade">
+        <span class="glyph">&#10148;</span>
+        <span class="lbl">Dash</span>
+      </button>
+      <button type="button" class="pad-btn" id="btn-pad-left" aria-label="Move Left">
+        <span class="glyph">&#9664;</span>
+        <span class="lbl">Left</span>
+      </button>
+      <button type="button" class="pad-btn" id="btn-pad-block" aria-label="Crouch and Block">
+        <span class="glyph">&#128737;</span>
+        <span class="lbl">Block</span>
+      </button>
+      <button type="button" class="pad-btn" id="btn-pad-right" aria-label="Move Right">
+        <span class="glyph">&#9654;</span>
+        <span class="lbl">Right</span>
+      </button>
+    </div>
+
+    <div class="action-diamond">
+      <button type="button" class="pad-btn" id="btn-act-punch" aria-label="Punch Combo">
+        <span class="glyph">&#9994;</span>
+        <span class="lbl">Punch</span>
+      </button>
+      <button type="button" class="pad-btn" id="btn-act-kick" aria-label="Kick Heavy Blow">
+        <span class="glyph">&#129462;</span>
+        <span class="lbl">Kick</span>
+      </button>
+      <button type="button" class="pad-btn" id="btn-act-laser" aria-label="Ranged Laser">
+        <span class="glyph">&#128065;</span>
+        <span class="lbl">Laser</span>
+      </button>
+      <button type="button" class="pad-btn" id="btn-act-super" aria-label="Super Special">
+        <span class="glyph">&#9889;</span>
+        <span class="lbl" id="btn-super-lbl">Super</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- MAIN TITLE, PEERJS ROOM LOBBY & FIGHTER SELECT MODAL -->
+  <div class="overlay-modal" id="start-modal">
+    <div class="modal-card">
+      <div class="superavy-oval">SUPERAVY GAMES</div>
+      <h1 class="main-title">SUPERAVY SHOWDOWN: 1V1 ARENA</h1>
+      <p class="main-sub">Heroes Hall Skyline Rooftop &bull; Best-of-3 Arcade Brawler</p>
+
+      <!-- 3 GAME MODES -->
+      <div class="mode-tabs">
+        <button type="button" class="mode-tab-btn active" data-mode="CPU">1P VS CPU</button>
+        <button type="button" class="mode-tab-btn" data-mode="LOCAL2P">2P LOCAL VERSUS</button>
+        <button type="button" class="mode-tab-btn" data-mode="ONLINE">ONLINE ROOM (P2P)</button>
+      </div>
+
+      <!-- LIVE PEERJS ONLINE ROOM LOBBY -->
+      <div id="online-lobby-panel" class="hidden">
+        <div class="online-action-row">
+          <button type="button" class="small-action-btn gold" id="btn-create-room">CREATE ROOM</button>
+          <input type="text" class="room-input" id="room-code-input" maxlength="12" placeholder="SUPER-XXXX" />
+          <button type="button" class="small-action-btn" id="btn-join-room">CONNECT</button>
+          <button type="button" class="small-action-btn slate hidden" id="btn-cancel-room">CANCEL</button>
+        </div>
+
+        <!-- AUTO-GENERATED SHAREABLE ROOM CODE & LINK CARD -->
+        <div id="host-room-card" class="hidden">
+          <div class="room-code-banner">
+            <span class="room-code-big" id="display-room-code">ROOM CODE: SUPER-0000</span>
+            <div class="share-btn-row">
+              <button type="button" class="small-action-btn gold" id="btn-copy-code">COPY CODE</button>
+              <button type="button" class="small-action-btn green" id="btn-copy-link">COPY INVITE LINK</button>
+              <button type="button" class="small-action-btn" id="btn-native-share">SHARE</button>
+            </div>
+          </div>
+          <div class="invite-url-box" id="display-invite-url">https://superavy.github.io/?room=SUPER-0000</div>
+        </div>
+
+        <div id="online-status-text">Create a Room Code to share an invite link, or enter a friend's code and tap CONNECT.</div>
+      </div>
+
+      <!-- P1 / P2 SLOT SELECTOR -->
+      <div class="slot-selector-bar">
+        <button type="button" class="slot-pill active-p1" id="slot-btn-p1">SELECTING: P1 FIGHTER</button>
+        <button type="button" class="slot-pill" id="slot-btn-p2">SELECTING: CPU RIVAL</button>
+      </div>
+
+      <!-- 4 PLAYABLE FIGHTERS -->
+      <div class="roster-grid">
+        <button type="button" class="fighter-card p1-picked" data-fighter="superavy">
+          <div class="pick-badges">
+            <span class="pick-tag p1">P1</span>
+            <span class="pick-tag p2">P2</span>
+          </div>
+          <div class="portrait-frame"><canvas id="port-superavy" width="140" height="148"></canvas></div>
+          <div class="f-card-name">Superavy</div>
+          <div class="f-card-style">Solar Brawler</div>
+        </button>
+
+        <button type="button" class="fighter-card" data-fighter="amy">
+          <div class="pick-badges">
+            <span class="pick-tag p1">P1</span>
+            <span class="pick-tag p2">P2</span>
+          </div>
+          <div class="portrait-frame"><canvas id="port-amy" width="140" height="148"></canvas></div>
+          <div class="f-card-name">Amy Star</div>
+          <div class="f-card-style">Cosmic Guardian</div>
+        </button>
+
+        <button type="button" class="fighter-card" data-fighter="stella">
+          <div class="pick-badges">
+            <span class="pick-tag p1">P1</span>
+            <span class="pick-tag p2">P2</span>
+          </div>
+          <div class="portrait-frame"><canvas id="port-stella" width="140" height="148"></canvas></div>
+          <div class="f-card-name">Stella Star</div>
+          <div class="f-card-style">Shadow Striker</div>
+        </button>
+
+        <button type="button" class="fighter-card p2-picked" data-fighter="victor">
+          <div class="pick-badges">
+            <span class="pick-tag p1">P1</span>
+            <span class="pick-tag p2">P2</span>
+          </div>
+          <div class="portrait-frame"><canvas id="port-victor" width="140" height="148"></canvas></div>
+          <div class="f-card-name">Victor V.</div>
+          <div class="f-card-style">Armored Warlord</div>
+        </button>
+      </div>
+
+      <!-- SIGNATURE MOVES PREVIEW -->
+      <div class="movelist-box">
+        <div class="movelist-header">
+          <span id="preview-fighter-name">SUPERAVY FLYING — MOVELIST</span>
+          <span id="preview-matchup-summary">P1: SUPERAVY vs CPU: VICTOR V.</span>
+        </div>
+        <div class="moves-grid">
+          <div class="move-chip">
+            <strong id="mv-punch-name">Solar Combo</strong>
+            <span id="mv-punch-desc">3-hit rapid brawler strike</span>
+          </div>
+          <div class="move-chip">
+            <strong id="mv-kick-name">Sky Uppercut</strong>
+            <span id="mv-kick-desc">Heavy knockdown launcher</span>
+          </div>
+          <div class="move-chip">
+            <strong id="mv-laser-name">Eye Lasers</strong>
+            <span id="mv-laser-desc">Twin crimson heat beams</span>
+          </div>
+          <div class="move-chip">
+            <strong id="mv-super-name">Solar Nova Beam</strong>
+            <span id="mv-super-desc">Full-screen hyper beam</span>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="cta-btn" id="btn-start-match">ENTER THE ARENA — FIGHT!</button>
+      <div class="controls-footer-hint">
+        P1 Keys: A/D Move &bull; W Jump &bull; S Block &bull; F Punch &bull; G Kick &bull; H Laser &bull; R Super<br>
+        P2 Keys: Arrows Move &bull; K Punch &bull; L Kick &bull; ; Laser &bull; P Super &bull; Touch Pad supported
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE MODAL -->
+  <div class="overlay-modal hidden" id="pause-modal">
+    <div class="modal-card" style="max-width:400px;">
+      <div class="superavy-oval">SUPERAVY GAMES</div>
+      <h2 class="main-title" style="font-size:24px;">MATCH PAUSED</h2>
+      <p class="main-sub">Heroes Hall Skyline Rooftop Arena</p>
+      <button type="button" class="cta-btn" id="btn-resume-match">RESUME FIGHT</button>
+      <button type="button" class="cta-btn" id="btn-pause-roster" style="margin-top:9px;background:linear-gradient(180deg,#e2e8f0,#94a3b8);">CHANGE FIGHTERS / MODE</button>
+    </div>
+  </div>
+
+  <!-- MATCH VICTORY / REMATCH MODAL -->
+  <div class="overlay-modal hidden" id="result-modal">
+    <div class="modal-card" style="max-width:440px;">
+      <div class="superavy-oval">SUPERAVY GAMES</div>
+      <h2 class="main-title" id="result-winner-title" style="font-size:26px;">SUPERAVY WINS!</h2>
+      <p class="main-sub" id="result-winner-sub">2 - 0 VICTORY AT HEROES HALL ROOFTOP</p>
+      <button type="button" class="cta-btn" id="btn-rematch">REMATCH (BEST OF 3)</button>
+      <button type="button" class="cta-btn" id="btn-result-roster" style="margin-top:9px;background:linear-gradient(180deg,#e2e8f0,#94a3b8);">CHARACTER &amp; MODE SELECT</button>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  'use strict';
+
+  try {
+    /* ========================================================================
+       1. DOM REFERENCES & SAFE CANVAS INITIALIZATION
+       ======================================================================== */
+    const canvas = document.getElementById('arenaCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const startModal = document.getElementById('start-modal');
+    const pauseModal = document.getElementById('pause-modal');
+    const resultModal = document.getElementById('result-modal');
+
+    const hudP1Name = document.getElementById('hud-p1-name');
+    const hudP2Name = document.getElementById('hud-p2-name');
+    const p1HpFill = document.getElementById('p1-hp-fill');
+    const p1HpTrail = document.getElementById('p1-hp-trail');
+    const p2HpFill = document.getElementById('p2-hp-fill');
+    const p2HpTrail = document.getElementById('p2-hp-trail');
+    const hudRoundLabel = document.getElementById('hud-round-label');
+    const roundTimerEl = document.getElementById('round-timer');
+    const hudModeBadge = document.getElementById('hud-mode-badge');
+
+    const p1SuperBox = document.getElementById('p1-super-box');
+    const p1SuperName = document.getElementById('p1-super-name');
+    const p1SuperPct = document.getElementById('p1-super-pct');
+    const p1Segs = [
+      document.getElementById('p1-seg-1'),
+      document.getElementById('p1-seg-2'),
+      document.getElementById('p1-seg-3')
+    ];
+
+    const p2SuperBox = document.getElementById('p2-super-box');
+    const p2SuperName = document.getElementById('p2-super-name');
+    const p2SuperPct = document.getElementById('p2-super-pct');
+    const p2Segs = [
+      document.getElementById('p2-seg-1'),
+      document.getElementById('p2-seg-2'),
+      document.getElementById('p2-seg-3')
+    ];
+
+    const announcerBanner = document.getElementById('announcer-banner');
+    const announcerMain = document.getElementById('announcer-main');
+    const announcerSub = document.getElementById('announcer-sub');
+
+    const btnSuperPad = document.getElementById('btn-act-super');
+    const btnSuperLbl = document.getElementById('btn-super-lbl');
+    const btnStartMatch = document.getElementById('btn-start-match');
+
+    let W = 900;
+    let H = 560;
+    let dpr = 1;
+
+    function getGroundY() {
+      return Math.max(280, H - Math.max(115, H * 0.19));
+    }
+
+    function resizeArena() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rawW = window.innerWidth || document.documentElement.clientWidth || 900;
+      const rawH = window.innerHeight || document.documentElement.clientHeight || 560;
+      W = Math.max(320, rawW);
+      H = Math.max(380, rawH);
+      canvas.width = Math.floor(W * dpr);
+      canvas.height = Math.floor(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeArena);
+    resizeArena();
+
+    /* ========================================================================
+       2. SYNTHESIZED WEB AUDIO ARCADE FIGHTING SOUND ENGINE
+       ======================================================================== */
+    class FightAudio {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      unlock() {
+        try {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            const p = this.ctx.resume();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          }
+        } catch (e) {}
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        document.getElementById('btn-mute').textContent = this.muted ? '\uD83D\uDD07' : '\uD83D\uDD0A';
+      }
+
+      playTone(freqStart, freqEnd, type, duration, volume, delay) {
+        if (this.muted || !this.ctx) return;
+        try {
+          const t0 = this.ctx.currentTime + (delay || 0);
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type || 'sine';
+          osc.frequency.setValueAtTime(freqStart, t0);
+          if (freqEnd) osc.frequency.exponentialRampToValueAtTime(freqEnd, t0 + duration);
+          gain.gain.setValueAtTime(volume || 0.14, t0);
+          gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(t0);
+          osc.stop(t0 + duration + 0.01);
+        } catch (e) {}
+      }
+
+      playWhiff() {
+        this.playTone(340, 130, 'triangle', 0.09, 0.09, 0);
+      }
+
+      playHit(isHeavy) {
+        this.playTone(isHeavy ? 175 : 240, 46, 'sawtooth', isHeavy ? 0.22 : 0.12, isHeavy ? 0.26 : 0.17, 0);
+        this.playTone(isHeavy ? 520 : 680, 120, 'square', 0.08, 0.1, 0);
+      }
+
+      playBlock() {
+        this.playTone(880, 520, 'sine', 0.09, 0.14, 0);
+        this.playTone(1320, 960, 'triangle', 0.07, 0.09, 0.02);
+      }
+
+      playLaser(fighterId) {
+        if (fighterId === 'victor') {
+          this.playTone(360, 110, 'sawtooth', 0.18, 0.16, 0);
+        } else if (fighterId === 'amy') {
+          this.playTone(1240, 580, 'sine', 0.14, 0.14, 0);
+        } else if (fighterId === 'stella') {
+          this.playTone(940, 290, 'triangle', 0.15, 0.15, 0);
+        } else {
+          this.playTone(1380, 380, 'sawtooth', 0.14, 0.15, 0);
+        }
+      }
+
+      playSuperActivate(fighterId) {
+        const base = fighterId === 'victor' ? 190 : fighterId === 'stella' ? 330 : 440;
+        this.playTone(base, base * 1.5, 'sawtooth', 0.35, 0.2, 0);
+        this.playTone(base * 1.5, base * 2.2, 'sine', 0.45, 0.18, 0.08);
+      }
+
+      playAnnouncerBell(isKO) {
+        if (isKO) {
+          this.playTone(220, 55, 'sawtooth', 0.65, 0.28, 0);
+          this.playTone(146.83, 48, 'square', 0.7, 0.22, 0.06);
+        } else {
+          this.playTone(523.25, 523.25, 'triangle', 0.25, 0.18, 0);
+          this.playTone(659.25, 659.25, 'triangle', 0.25, 0.18, 0.12);
+          this.playTone(783.99, 1046.5, 'triangle', 0.4, 0.2, 0.24);
+        }
+      }
+    }
+
+    const sfx = new FightAudio();
+
+    /* ========================================================================
+       3. 4-FIGHTER ROSTER DEFINITIONS & CUSTOM CANVAS PORTRAITS
+       ======================================================================== */
+    const FIGHTERS = {
+      superavy: {
+        id: 'superavy',
+        name: 'Superavy Flying',
+        shortName: 'Superavy',
+        style: 'Solar Brawler',
+        speed: 315,
+        jumpVel: -640,
+        maxHp: 1000,
+        accent: '#38bdf8',
+        beamColor: '#ef4444',
+        beamCore: '#fef2f2',
+        punchName: 'Solar Combo',
+        punchDesc: '3-hit rapid brawler strike',
+        kickName: 'Sky Uppercut',
+        kickDesc: 'Heavy knockdown launcher',
+        laserName: 'Eye Lasers',
+        laserDesc: 'Twin crimson heat beams',
+        superName: 'SOLAR NOVA BEAM',
+        superShort: 'SOLAR NOVA',
+        superDesc: 'Full-screen crimson-gold beam'
+      },
+      amy: {
+        id: 'amy',
+        name: 'Amy Star',
+        shortName: 'Amy Star',
+        style: 'Cosmic Guardian',
+        speed: 335,
+        jumpVel: -660,
+        maxHp: 980,
+        accent: '#e879f9',
+        beamColor: '#e879f9',
+        beamCore: '#fdf4ff',
+        punchName: 'Star Strike',
+        punchDesc: 'Fast 3-hit cosmic flurry',
+        kickName: 'Cosmic Kick',
+        kickDesc: 'High-arc launching kick',
+        laserName: 'Star Bolts',
+        laserDesc: 'Twin magenta starlight bolts',
+        superName: 'COSMIC SHIELD & BLAST',
+        superShort: 'STAR SHIELD',
+        superDesc: '4s barrier + radial star burst'
+      },
+      stella: {
+        id: 'stella',
+        name: 'Stella Star',
+        shortName: 'Stella Star',
+        style: 'Shadow Striker',
+        speed: 355,
+        jumpVel: -675,
+        maxHp: 940,
+        accent: '#a855f7',
+        beamColor: '#a855f7',
+        beamCore: '#f3e8ff',
+        punchName: 'Shadow Jab',
+        punchDesc: 'Lightning-fast 3-hit combo',
+        kickName: 'Void Sweep',
+        kickDesc: 'Low spinning knockdown kick',
+        laserName: 'Void Beams',
+        laserDesc: 'Neon-violet piercing rays',
+        superName: 'PHASE CLOAK AMBUSH',
+        superShort: 'PHASE AMBUSH',
+        superDesc: '3.5s vanish + backstab slash'
+      },
+      victor: {
+        id: 'victor',
+        name: 'Victor V.',
+        shortName: 'Victor V.',
+        style: 'Armored Warlord',
+        speed: 280,
+        jumpVel: -600,
+        maxHp: 1080,
+        accent: '#f97316',
+        beamColor: '#f97316',
+        beamCore: '#fef08a',
+        punchName: 'Gauntlet Smash',
+        punchDesc: 'Heavy armored 3-hit bash',
+        kickName: 'Rocket Slam',
+        kickDesc: 'Crushing power gauntlet slam',
+        laserName: 'Plasma Shot',
+        laserDesc: 'High-impact plasma cannon orb',
+        superName: 'VTR ORBITAL BARRAGE',
+        superShort: 'ORBITAL STRIKE',
+        superDesc: 'Rains VTR missiles across arena'
+      }
+    };
+
+    function drawStar(c, cx, cy, spikes, outerR, innerR, fill, stroke) {
+      let rot = (Math.PI / 2) * 3;
+      const step = Math.PI / spikes;
+      c.beginPath();
+      c.moveTo(cx, cy - outerR);
+      for (let i = 0; i < spikes; i++) {
+        c.lineTo(cx + Math.cos(rot) * outerR, cy + Math.sin(rot) * outerR);
+        rot += step;
+        c.lineTo(cx + Math.cos(rot) * innerR, cy + Math.sin(rot) * innerR);
+        rot += step;
+      }
+      c.closePath();
+      if (fill) {
+        c.fillStyle = fill;
+        c.fill();
+      }
+      if (stroke) {
+        c.strokeStyle = stroke;
+        c.lineWidth = 1;
+        c.stroke();
+      }
+    }
+
+    function drawFighterPortraits() {
+      // 1. SUPERAVY FLYING
+      const c1 = document.getElementById('port-superavy');
+      if (c1) {
+        const p = c1.getContext('2d');
+        const bg = p.createLinearGradient(0, 0, 0, 148);
+        bg.addColorStop(0, '#0f2b66');
+        bg.addColorStop(1, '#06122e');
+        p.fillStyle = bg;
+        p.fillRect(0, 0, 140, 148);
+
+        p.fillStyle = '#1d4ed8';
+        p.strokeStyle = '#ffd24c';
+        p.lineWidth = 1.4;
+        p.beginPath();
+        p.moveTo(34, 64);
+        p.lineTo(12, 148);
+        p.lineTo(128, 148);
+        p.lineTo(106, 64);
+        p.closePath();
+        p.fill();
+        p.stroke();
+
+        p.fillStyle = '#f8fafc';
+        p.strokeStyle = '#334155';
+        p.beginPath();
+        p.moveTo(38, 66);
+        p.quadraticCurveTo(70, 58, 102, 66);
+        p.lineTo(94, 128);
+        p.lineTo(46, 128);
+        p.closePath();
+        p.fill();
+        p.stroke();
+
+        p.fillStyle = '#f5b700';
+        p.fillRect(28, 92, 14, 26);
+        p.fillRect(98, 92, 14, 26);
+        p.fillRect(45, 120, 50, 11);
+        p.fillStyle = '#2563eb';
+        p.beginPath();
+        p.arc(70, 125.5, 5.5, 0, Math.PI * 2);
+        p.fill();
+
+        p.fillStyle = '#e0a37b';
+        p.beginPath();
+        p.ellipse(70, 39, 16, 19, 0, 0, Math.PI * 2);
+        p.fill();
+        p.fillStyle = '#1c1917';
+        p.beginPath();
+        p.arc(70, 28, 18, Math.PI * 0.9, Math.PI * 2.1);
+        p.arc(56, 25, 5.5, 0, Math.PI * 2);
+        p.arc(70, 19, 6.5, 0, Math.PI * 2);
+        p.arc(84, 25, 5.5, 0, Math.PI * 2);
+        p.fill();
+
+        p.fillStyle = '#ef4444';
+        p.fillRect(61, 36, 6, 3);
+        p.fillRect(73, 36, 6, 3);
+      }
+
+      // 2. AMY STAR
+      const c2 = document.getElementById('port-amy');
+      if (c2) {
+        const p = c2.getContext('2d');
+        const bg = p.createLinearGradient(0, 0, 0, 148);
+        bg.addColorStop(0, '#3b0764');
+        bg.addColorStop(1, '#17062b');
+        p.fillStyle = bg;
+        p.fillRect(0, 0, 140, 148);
+
+        p.fillStyle = '#6b21a8';
+        p.strokeStyle = '#ffd24c';
+        p.lineWidth = 1.4;
+        p.beginPath();
+        p.moveTo(36, 64);
+        p.lineTo(12, 148);
+        p.lineTo(128, 148);
+        p.lineTo(104, 64);
+        p.closePath();
+        p.fill();
+        p.stroke();
+
+        p.fillStyle = '#f59e0b';
+        p.beginPath();
+        p.ellipse(70, 54, 30, 36, 0, 0, Math.PI * 2);
+        p.fill();
+
+        p.fillStyle = '#ffffff';
+        p.beginPath();
+        p.moveTo(42, 66);
+        p.quadraticCurveTo(70, 60, 98, 66);
+        p.lineTo(90, 116);
+        p.lineTo(50, 116);
+        p.closePath();
+        p.fill();
+        drawStar(p, 70, 82, 5, 10, 4.5, '#ffd24c', '#92400e');
+
+        p.fillStyle = '#6b21a8';
+        p.beginPath();
+        p.moveTo(49, 122);
+        p.lineTo(91, 122);
+        p.lineTo(100, 148);
+        p.lineTo(40, 148);
+        p.closePath();
+        p.fill();
+
+        p.fillStyle = '#f1ba96';
+        p.beginPath();
+        p.ellipse(70, 38, 14, 18, 0, 0, Math.PI * 2);
+        p.fill();
+        p.fillStyle = '#fbbf24';
+        p.beginPath();
+        p.arc(70, 31, 16, Math.PI * 0.92, Math.PI * 2.08);
+        p.fill();
+      }
+
+      // 3. STELLA STAR
+      const c3 = document.getElementById('port-stella');
+      if (c3) {
+        const p = c3.getContext('2d');
+        const bg = p.createLinearGradient(0, 0, 0, 148);
+        bg.addColorStop(0, '#1e1035');
+        bg.addColorStop(1, '#070412');
+        p.fillStyle = bg;
+        p.fillRect(0, 0, 140, 148);
+
+        p.fillStyle = '#09090b';
+        p.strokeStyle = '#a855f7';
+        p.lineWidth = 1.6;
+        p.beginPath();
+        p.moveTo(36, 64);
+        p.lineTo(12, 148);
+        p.lineTo(128, 148);
+        p.lineTo(104, 64);
+        p.closePath();
+        p.fill();
+        p.stroke();
+
+        p.fillStyle = '#eab308';
+        p.beginPath();
+        p.ellipse(70, 54, 30, 36, 0, 0, Math.PI * 2);
+        p.fill();
+
+        p.fillStyle = '#18181b';
+        p.strokeStyle = '#a855f7';
+        p.beginPath();
+        p.moveTo(42, 66);
+        p.quadraticCurveTo(70, 60, 98, 66);
+        p.lineTo(90, 148);
+        p.lineTo(50, 148);
+        p.closePath();
+        p.fill();
+        p.stroke();
+
+        drawStar(p, 70, 118, 5, 7.5, 3.4, '#ffd24c', null);
+
+        p.fillStyle = '#eab38f';
+        p.beginPath();
+        p.ellipse(70, 38, 14, 18, 0, 0, Math.PI * 2);
+        p.fill();
+        p.fillStyle = '#facc15';
+        p.beginPath();
+        p.arc(70, 31, 16, Math.PI * 0.92, Math.PI * 2.08);
+        p.fill();
+        p.fillStyle = '#c084fc';
+        p.fillRect(61, 36, 6, 3);
+        p.fillRect(73, 36, 6, 3);
+      }
+
+      // 4. VICTOR V.
+      const c4 = document.getElementById('port-victor');
+      if (c4) {
+        const p = c4.getContext('2d');
+        const bg = p.createLinearGradient(0, 0, 0, 148);
+        bg.addColorStop(0, '#450a0a');
+        bg.addColorStop(1, '#111827');
+        p.fillStyle = bg;
+        p.fillRect(0, 0, 140, 148);
+
+        p.fillStyle = '#7f1d1d';
+        p.strokeStyle = '#94a3b8';
+        p.lineWidth = 1.6;
+        p.beginPath();
+        p.roundRect(22, 62, 96, 86, 16);
+        p.fill();
+        p.stroke();
+
+        p.fillStyle = '#1e293b';
+        p.beginPath();
+        p.roundRect(42, 70, 56, 62, 10);
+        p.fill();
+
+        p.fillStyle = '#f97316';
+        p.beginPath();
+        p.arc(70, 96, 11, 0, Math.PI * 2);
+        p.fill();
+        p.fillStyle = '#fef08a';
+        p.beginPath();
+        p.arc(70, 96, 5.5, 0, Math.PI * 2);
+        p.fill();
+
+        p.fillStyle = '#991b1b';
+        p.strokeStyle = '#cbd5e1';
+        p.beginPath();
+        p.arc(70, 39, 20, 0, Math.PI * 2);
+        p.fill();
+        p.stroke();
+
+        p.fillStyle = '#fb923c';
+        p.fillRect(56, 34, 12, 5);
+        p.fillRect(72, 34, 12, 5);
+      }
+    }
+
+    /* ========================================================================
+       4. MATCH STATE & LIVE PEERJS WEBRTC MULTIPLAYER ENGINE
+       ======================================================================== */
+    const STATE = {
+      screen: 'SELECT', // SELECT, INTRO, FIGHTING, ROUND_OVER, PAUSED, MATCH_OVER
+      mode: 'CPU',      // CPU, LOCAL2P, ONLINE
+      selectTarget: 'P1',
+      p1Choice: 'superavy',
+      p2Choice: 'victor',
+      p1Locked: false,
+      p2Locked: false,
+      roundNum: 1,
+      p1Wins: 0,
+      p2Wins: 0,
+      timer: 60,
+      time: 0,
+      stateTimer: 0,
+      screenShake: 0,
+      hitstop: 0,
+      skylineStars: [],
+      searchlights: [],
+      clouds: [],
+      patrolJets: []
+    };
+
+    const peerNet = {
+      peer: null,
+      conn: null,
+      roomCode: '',
+      inviteUrl: '',
+      role: 'HOST', // HOST (P1) or GUEST (P2)
+      connected: false,
+      remoteInput: { left: false, right: false, up: false, down: false, dash: false, punch: false, kick: false, laser: false, super: false },
+      syncTimer: 0,
+      retryCount: 0
+    };
+
+    function setOnlineStatus(msg, tone) {
+      const el = document.getElementById('online-status-text');
+      if (!el) return;
+      el.textContent = msg;
+      if (tone === 'good') el.style.color = '#6ee7b7';
+      else if (tone === 'warn') el.style.color = '#fde047';
+      else if (tone === 'err') el.style.color = '#fca5a5';
+      else el.style.color = '#7dd3fc';
+    }
+
+    function buildInviteUrl(code) {
+      try {
+        const base = window.location.origin && window.location.origin !== 'null'
+          ? window.location.origin + window.location.pathname
+          : window.location.href.split('?')[0];
+        return `${base}?room=${encodeURIComponent(code)}`;
+      } catch (e) {
+        return `?room=${encodeURIComponent(code)}`;
+      }
+    }
+
+    function sendPeerPacket(payload) {
+      if (STATE.mode !== 'ONLINE' || !peerNet.conn || !peerNet.conn.open) return;
+      try {
+        peerNet.conn.send(payload);
+      } catch (e) {}
+    }
+
+    function teardownPeerSession() {
+      peerNet.connected = false;
+      if (peerNet.conn) {
+        try { peerNet.conn.close(); } catch (e) {}
+        peerNet.conn = null;
+      }
+      if (peerNet.peer) {
+        try { peerNet.peer.destroy(); } catch (e) {}
+        peerNet.peer = null;
+      }
+      document.getElementById('host-room-card').classList.add('hidden');
+      document.getElementById('btn-cancel-room').classList.add('hidden');
+      STATE.p1Locked = false;
+      STATE.p2Locked = false;
+      refreshRosterUI();
+    }
+
+    function wirePeerDataConnection(conn) {
+      peerNet.conn = conn;
+
+      conn.on('open', () => {
+        peerNet.connected = true;
+        STATE.p1Locked = false;
+        STATE.p2Locked = false;
+        document.getElementById('btn-cancel-room').classList.remove('hidden');
+
+        if (peerNet.role === 'HOST') {
+          STATE.selectTarget = 'P1';
+          setOnlineStatus(`Challenger connected to ${peerNet.roomCode}! Pick your fighter & tap LOCK IN.`, 'good');
+          sendPeerPacket({
+            type: 'WELCOME',
+            hostFighter: STATE.p1Choice,
+            hostLocked: STATE.p1Locked
+          });
+        } else {
+          STATE.selectTarget = 'P2';
+          setOnlineStatus(`Connected to Host in Room ${peerNet.roomCode}! Pick your fighter & tap LOCK IN.`, 'good');
+          sendPeerPacket({
+            type: 'PICK',
+            fighter: STATE.p2Choice,
+            locked: STATE.p2Locked
+          });
+        }
+        refreshRosterUI();
+      });
+
+      conn.on('data', (data) => {
+        if (!data || typeof data !== 'object') return;
+
+        if (data.type === 'WELCOME') {
+          STATE.p1Choice = data.hostFighter || STATE.p1Choice;
+          STATE.p1Locked = Boolean(data.hostLocked);
+          refreshRosterUI();
+        } else if (data.type === 'PICK') {
+          if (peerNet.role === 'HOST') {
+            STATE.p2Choice = data.fighter || STATE.p2Choice;
+            STATE.p2Locked = Boolean(data.locked);
+          } else {
+            STATE.p1Choice = data.fighter || STATE.p1Choice;
+            STATE.p1Locked = Boolean(data.locked);
+          }
+          refreshRosterUI();
+
+          // Host automatically starts match once both players lock in
+          if (peerNet.role === 'HOST' && STATE.p1Locked && STATE.p2Locked) {
+            startMatch(false);
+          }
+        } else if (data.type === 'START_MATCH') {
+          STATE.p1Choice = data.p1;
+          STATE.p2Choice = data.p2;
+          startMatch(true);
+        } else if (data.type === 'INPUT') {
+          peerNet.remoteInput = data.input || peerNet.remoteInput;
+        } else if (data.type === 'STATE_SYNC' && peerNet.role === 'GUEST') {
+          if (fighters[0] && fighters[1] && data.f0 && data.f1) {
+            Object.assign(fighters[0], data.f0);
+            Object.assign(fighters[1], data.f1);
+            STATE.timer = data.timer;
+            STATE.roundNum = data.roundNum;
+            STATE.p1Wins = data.p1Wins;
+            STATE.p2Wins = data.p2Wins;
+            if (data.screen && STATE.screen !== data.screen) {
+              STATE.screen = data.screen;
+              if (data.screen === 'FIGHTING') hideAnnouncer();
+              if (data.screen === 'MATCH_OVER') showMatchResult();
+            }
+          }
+        } else if (data.type === 'REMATCH') {
+          startMatch(true);
+        }
+      });
+
+      conn.on('close', () => {
+        peerNet.connected = false;
+        setOnlineStatus('Opponent disconnected from the room. You can create a new room or play VS CPU.', 'err');
+        refreshRosterUI();
+      });
+
+      conn.on('error', () => {
+        setOnlineStatus('Connection interrupted by network firewall. Try switching off Wi-Fi or using 2P Local.', 'err');
+      });
+    }
+
+    function createPeerRoom() {
+      if (typeof window.Peer === 'undefined') {
+        setOnlineStatus('PeerJS library unavailable (offline preview). Switch to 1P VS CPU or 2P LOCAL VERSUS!', 'warn');
+        return;
+      }
+
+      teardownPeerSession();
+      peerNet.role = 'HOST';
+      STATE.selectTarget = 'P1';
+
+      const code = 'SUPER-' + Math.floor(1000 + Math.random() * 9000);
+      peerNet.roomCode = code;
+      peerNet.inviteUrl = buildInviteUrl(code);
+
+      document.getElementById('room-code-input').value = code;
+      document.getElementById('display-room-code').textContent = `ROOM CODE: ${code}`;
+      document.getElementById('display-invite-url').textContent = peerNet.inviteUrl;
+      document.getElementById('host-room-card').classList.remove('hidden');
+      document.getElementById('btn-cancel-room').classList.remove('hidden');
+      setOnlineStatus('Connecting to PeerJS Cloud directory...', 'info');
+
+      try {
+        const peer = new window.Peer(code, { debug: 1 });
+        peerNet.peer = peer;
+
+        peer.on('open', (id) => {
+          peerNet.roomCode = id;
+          peerNet.retryCount = 0;
+          setOnlineStatus(`Room ${id} live! Share the invite link or code — waiting for Challenger...`, 'warn');
+        });
+
+        peer.on('connection', (conn) => {
+          if (peerNet.conn && peerNet.conn.open) {
+            conn.close();
+            return;
+          }
+          wirePeerDataConnection(conn);
+        });
+
+        peer.on('error', (err) => {
+          if (err && err.type === 'unavailable-id' && peerNet.retryCount < 3) {
+            peerNet.retryCount++;
+            createPeerRoom();
+          } else {
+            setOnlineStatus('PeerJS network error — check internet connection or try again.', 'err');
+          }
+        });
+      } catch (e) {
+        setOnlineStatus('Unable to initialize WebRTC PeerJS in this browser.', 'err');
+      }
+    }
+
+    function joinPeerRoom(rawCode) {
+      const code = (rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+      if (!code) {
+        setOnlineStatus('Please type a Room Code (e.g. SUPER-4821) first.', 'warn');
+        return;
+      }
+
+      if (typeof window.Peer === 'undefined') {
+        setOnlineStatus('PeerJS library unavailable (offline preview). Switch to 1P VS CPU or 2P LOCAL VERSUS!', 'warn');
+        return;
+      }
+
+      teardownPeerSession();
+      peerNet.role = 'GUEST';
+      peerNet.roomCode = code;
+      STATE.selectTarget = 'P2';
+      document.getElementById('room-code-input').value = code;
+      document.getElementById('btn-cancel-room').classList.remove('hidden');
+      setOnlineStatus(`Connecting to Host Room ${code}...`, 'info');
+      refreshRosterUI();
+
+      try {
+        const peer = new window.Peer({ debug: 1 });
+        peerNet.peer = peer;
+
+        peer.on('open', () => {
+          const conn = peer.connect(code, { reliable: true });
+          wirePeerDataConnection(conn);
+        });
+
+        peer.on('error', (err) => {
+          if (err && err.type === 'peer-unavailable') {
+            setOnlineStatus(`Room "${code}" not found. Verify the Host has created the room first.`, 'err');
+          } else {
+            setOnlineStatus('Connection blocked by network firewall — try switching Wi-Fi/cellular or 2P Local.', 'err');
+          }
+        });
+      } catch (e) {
+        setOnlineStatus('Unable to connect via WebRTC in this browser.', 'err');
+      }
+    }
+
+    function copyTextSafe(text, successMsg) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => {
+            setOnlineStatus(successMsg, 'good');
+          }).catch(() => fallbackExecCopy(text, successMsg));
+        } else {
+          fallbackExecCopy(text, successMsg);
+        }
+      } catch (e) {
+        fallbackExecCopy(text, successMsg);
+      }
+    }
+
+    function fallbackExecCopy(text, successMsg) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        setOnlineStatus(successMsg, 'good');
+      } catch (e) {
+        setOnlineStatus(`Share manually: ${text}`, 'warn');
+      }
+    }
+
+    function refreshRosterUI() {
+      document.querySelectorAll('.fighter-card').forEach((card) => {
+        const fid = card.dataset.fighter;
+        card.classList.toggle('p1-picked', STATE.p1Choice === fid);
+        card.classList.toggle('p2-picked', STATE.p2Choice === fid);
+      });
+
+      const slotP1 = document.getElementById('slot-btn-p1');
+      const slotP2 = document.getElementById('slot-btn-p2');
+      slotP1.classList.toggle('active-p1', STATE.selectTarget === 'P1');
+      slotP2.classList.toggle('active-p2', STATE.selectTarget === 'P2');
+
+      if (STATE.mode === 'ONLINE') {
+        slotP1.textContent = `P1 HOST: ${FIGHTERS[STATE.p1Choice].shortName.toUpperCase()}${STATE.p1Locked ? ' [LOCKED]' : ''}`;
+        slotP2.textContent = `P2 GUEST: ${FIGHTERS[STATE.p2Choice].shortName.toUpperCase()}${STATE.p2Locked ? ' [LOCKED]' : ''}`;
+      } else {
+        slotP1.textContent = 'SELECTING: P1 FIGHTER';
+        slotP2.textContent = STATE.mode === 'CPU' ? 'SELECTING: CPU RIVAL' : 'SELECTING: P2 FIGHTER';
+      }
+
+      const activeId = STATE.selectTarget === 'P1' ? STATE.p1Choice : STATE.p2Choice;
+      const f = FIGHTERS[activeId];
+      document.getElementById('preview-fighter-name').textContent = `${f.name.toUpperCase()} — MOVELIST`;
+      document.getElementById('mv-punch-name').textContent = f.punchName;
+      document.getElementById('mv-punch-desc').textContent = f.punchDesc;
+      document.getElementById('mv-kick-name').textContent = f.kickName;
+      document.getElementById('mv-kick-desc').textContent = f.kickDesc;
+      document.getElementById('mv-laser-name').textContent = f.laserName;
+      document.getElementById('mv-laser-desc').textContent = f.laserDesc;
+      document.getElementById('mv-super-name').textContent = f.superName;
+      document.getElementById('mv-super-desc').textContent = f.superDesc;
+
+      const p2Tag = STATE.mode === 'CPU' ? 'CPU' : 'P2';
+      document.getElementById('preview-matchup-summary').textContent =
+        `P1: ${FIGHTERS[STATE.p1Choice].shortName.toUpperCase()} vs ${p2Tag}: ${FIGHTERS[STATE.p2Choice].shortName.toUpperCase()}`;
+
+      // CTA Button State (Lock-In flow for Online P2P vs Instant Fight for Offline)
+      if (STATE.mode === 'ONLINE' && peerNet.connected) {
+        const myLocked = peerNet.role === 'HOST' ? STATE.p1Locked : STATE.p2Locked;
+        if (peerNet.role === 'HOST' && STATE.p1Locked && !STATE.p2Locked) {
+          btnStartMatch.textContent = 'LOCKED IN — WAITING FOR P2 GUEST...';
+          btnStartMatch.classList.add('locked-ready');
+        } else if (peerNet.role === 'GUEST' && STATE.p2Locked) {
+          btnStartMatch.textContent = 'LOCKED IN — WAITING FOR P1 HOST...';
+          btnStartMatch.classList.add('locked-ready');
+        } else {
+          btnStartMatch.textContent = myLocked ? 'READY! LAUNCHING...' : 'LOCK IN FIGHTER FOR ONLINE MATCH!';
+          btnStartMatch.classList.toggle('locked-ready', myLocked);
+        }
+      } else {
+        btnStartMatch.textContent = 'ENTER THE ARENA — FIGHT!';
+        btnStartMatch.classList.remove('locked-ready');
+      }
+    }
+
+    /* ========================================================================
+       5. FIGHTER ENTITIES, PROJECTILES & COMBAT ENGINE
+       ======================================================================== */
+    let fighters = [];
+    let projectiles = [];
+    let particles = [];
+    let popups = [];
+    let superBeams = [];
+
+    function createFighter(slot, fighterId, x, facing) {
+      const spec = FIGHTERS[fighterId];
+      return {
+        slot,
+        id: fighterId,
+        spec,
+        x,
+        y: getGroundY(),
+        vx: 0,
+        vy: 0,
+        facing,
+        hp: spec.maxHp,
+        hpTrail: spec.maxHp,
+        maxHp: spec.maxHp,
+        superMeter: 0,
+        comboCount: 0,
+        comboTimer: 0,
+        state: 'IDLE', // IDLE, WALK, JUMP, CROUCH, DASH, ATTACK, HITSTUN, KNOCKDOWN, KO
+        stateTimer: 0,
+        attackType: null,
+        attackHitApplied: false,
+        comboStep: 0,
+        crouching: false,
+        blocking: false,
+        dashCooldown: 0,
+        shieldTimer: 0,
+        cloakTimer: 0,
+        orbitalTimer: 0,
+        orbitalShots: 0,
+        animPhase: 0,
+        hitFlash: 0,
+        aiTimer: 0.25,
+        aiAction: 'NEUTRAL'
+      };
+    }
+
+    function spawnParticle(x, y, vx, vy, radius, color, life) {
+      if (particles.length > 260) particles.shift();
+      particles.push({ x, y, vx, vy, radius, color, life, maxLife: life });
+    }
+
+    function spawnHitSparks(x, y, color, count) {
+      for (let i = 0; i < (count || 14); i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 80 + Math.random() * 240;
+        spawnParticle(x, y, Math.cos(ang) * spd, Math.sin(ang) * spd, 3 + Math.random() * 4, color, 0.24 + Math.random() * 0.18);
+      }
+    }
+
+    function spawnPopup(x, y, text, color, scale) {
+      popups.push({ x, y, text, color, scale: scale || 1, life: 0.95, maxLife: 0.95 });
+    }
+
+    function gainSuper(f, amount) {
+      f.superMeter = Math.min(100, f.superMeter + amount);
+    }
+
+    function startAttack(f, opponent, type) {
+      if (f.state === 'HITSTUN' || f.state === 'KNOCKDOWN' || f.state === 'KO') return;
+      if (f.state === 'ATTACK' && !(type === 'PUNCH' && f.comboStep < 3 && f.stateTimer < 0.14)) return;
+
+      if (type === 'SUPER') {
+        if (f.superMeter < 100) return;
+        f.superMeter = 0;
+        f.state = 'ATTACK';
+        f.attackType = 'SUPER';
+        f.attackHitApplied = false;
+        f.stateTimer = 0.65;
+        f.vx = 0;
+        STATE.screenShake = 14;
+        sfx.playSuperActivate(f.id);
+        spawnPopup(f.x, f.y - 125, `${f.spec.superName}!`, '#ffd24c', 1.25);
+
+        if (f.id === 'superavy') {
+          superBeams.push({
+            owner: f.slot,
+            x: f.x + f.facing * 26,
+            y: f.y - 72,
+            dir: f.facing,
+            life: 0.58,
+            maxLife: 0.58,
+            hitTicks: 0
+          });
+        } else if (f.id === 'amy') {
+          f.shieldTimer = 4.0;
+          spawnHitSparks(f.x, f.y - 55, '#e879f9', 26);
+          spawnPopup(f.x, f.y - 102, 'SHIELD ACTIVE!', '#e879f9', 1.1);
+          if (Math.abs(opponent.x - f.x) < 215) {
+            applyDamage(f, opponent, 185, true, true, '#e879f9');
+          }
+        } else if (f.id === 'stella') {
+          f.cloakTimer = 3.5;
+          const targetX = Math.max(70, Math.min(W - 70, opponent.x - opponent.facing * 58));
+          spawnHitSparks(f.x, f.y - 55, '#a855f7', 18);
+          f.x = targetX;
+          f.facing = opponent.x >= f.x ? 1 : -1;
+          spawnHitSparks(f.x, f.y - 55, '#c084fc', 18);
+          spawnPopup(f.x, f.y - 102, 'PHASE CLOAK!', '#c084fc', 1.1);
+          applyDamage(f, opponent, 210, true, true, '#c084fc');
+        } else if (f.id === 'victor') {
+          f.orbitalTimer = 1.6;
+          f.orbitalShots = 5;
+        }
+        return;
+      }
+
+      if (type === 'LASER') {
+        f.state = 'ATTACK';
+        f.attackType = 'LASER';
+        f.attackHitApplied = true;
+        f.stateTimer = 0.28;
+        f.vx *= 0.2;
+        sfx.playLaser(f.id);
+
+        const spawnX = f.x + f.facing * 28;
+        const spawnY = f.y - (f.crouching ? 44 : 74);
+        projectiles.push({
+          owner: f.slot,
+          fighterId: f.id,
+          x: spawnX,
+          y: spawnY,
+          vx: f.facing * (f.id === 'victor' ? 540 : 680),
+          radius: f.id === 'victor' ? 13 : 9,
+          damage: f.id === 'victor' ? 78 : 65,
+          color: f.spec.beamColor,
+          core: f.spec.beamCore,
+          life: 1.5
+        });
+        return;
+      }
+
+      if (type === 'KICK') {
+        f.state = 'ATTACK';
+        f.attackType = 'KICK';
+        f.attackHitApplied = false;
+        f.comboStep = 0;
+        f.stateTimer = 0.38;
+        f.vx = f.facing * 145;
+        sfx.playWhiff();
+        return;
+      }
+
+      // PUNCH 3-HIT COMBO
+      f.comboStep = f.state === 'ATTACK' && f.attackType === 'PUNCH' ? Math.min(3, f.comboStep + 1) : 1;
+      f.state = 'ATTACK';
+      f.attackType = 'PUNCH';
+      f.attackHitApplied = false;
+      f.stateTimer = 0.23;
+      f.vx = f.facing * 95;
+      sfx.playWhiff();
+    }
+
+    function applyDamage(attacker, defender, rawDamage, isHeavy, knocksDown, sparkColor) {
+      if (defender.state === 'KO' || STATE.screen !== 'FIGHTING') return;
+
+      // Amy Star's 4-second Cosmic Star Shield blocks & reflects hits
+      if (defender.shieldTimer > 0) {
+        sfx.playBlock();
+        gainSuper(defender, 12);
+        spawnHitSparks(defender.x + defender.facing * 24, defender.y - 58, '#e879f9', 16);
+        spawnPopup(defender.x, defender.y - 115, 'STAR SHIELD REFLECT!', '#e879f9', 1.0);
+        return;
+      }
+
+      // Guard / Block check
+      const isGuarding = defender.blocking && defender.state !== 'ATTACK' && defender.state !== 'HITSTUN' && defender.state !== 'KNOCKDOWN';
+      if (isGuarding) {
+        const chip = Math.max(4, Math.round(rawDamage * 0.15));
+        defender.hp = Math.max(1, defender.hp - chip);
+        defender.vx = -defender.facing * (isHeavy ? 180 : 105);
+        gainSuper(defender, 8);
+        gainSuper(attacker, 5);
+        sfx.playBlock();
+        spawnHitSparks(defender.x + defender.facing * 18, defender.y - 58, '#38bdf8', 12);
+        spawnPopup(defender.x, defender.y - 105, `BLOCKED! (-${chip})`, '#38bdf8', 0.92);
+        return;
+      }
+
+      // Counter-hit bonus if interrupting opponent's startup
+      const isCounter = defender.state === 'ATTACK' && !defender.attackHitApplied;
+      const finalDamage = isCounter ? Math.round(rawDamage * 1.2) : rawDamage;
+
+      defender.hp = Math.max(0, defender.hp - finalDamage);
+      defender.hitFlash = 0.12;
+      attacker.comboCount += 1;
+      attacker.comboTimer = 1.45;
+
+      gainSuper(attacker, isHeavy ? 18 : 11);
+      gainSuper(defender, isHeavy ? 14 : 9);
+
+      STATE.hitstop = isHeavy ? 0.055 : 0.028;
+      STATE.screenShake = Math.max(STATE.screenShake, isHeavy ? 11 : 5);
+      sfx.playHit(isHeavy);
+
+      const hitY = defender.y - (defender.crouching ? 40 : 62);
+      spawnHitSparks(defender.x, hitY, sparkColor || '#ffd24c', isHeavy ? 20 : 12);
+      spawnPopup(defender.x, hitY - 34, `-${finalDamage}`, isHeavy ? '#ffd24c' : '#ffffff', isHeavy ? 1.15 : 0.95);
+
+      if (isCounter) {
+        spawnPopup(defender.x, hitY - 58, 'COUNTER!', '#fb923c', 1.05);
+      }
+
+      if (attacker.comboCount >= 2) {
+        spawnPopup(attacker.x, attacker.y - 122, `${attacker.comboCount} HIT COMBO!`, '#38bdf8', 1.05);
+      }
+
+      if (defender.hp <= 0) {
+        defender.state = 'KO';
+        defender.vy = -440;
+        defender.vx = attacker.facing * 260;
+        finishRound(attacker.slot);
+      } else if (knocksDown) {
+        defender.state = 'KNOCKDOWN';
+        defender.stateTimer = 0.62;
+        defender.vy = -340;
+        defender.vx = attacker.facing * 230;
+      } else {
+        defender.state = 'HITSTUN';
+        defender.stateTimer = isHeavy ? 0.34 : 0.21;
+        defender.vx = attacker.facing * (isHeavy ? 195 : 115);
+      }
+    }
+
+    /* ========================================================================
+       6. INPUT SYSTEM (KEYBOARD + TOUCH FIGHT PAD + DOUBLE-TAP DASH + AI)
+       ======================================================================== */
+    const keys = {};
+    const touchPad = {
+      left: false,
+      right: false,
+      up: false,
+      down: false,
+      dash: false,
+      punch: false,
+      kick: false,
+      laser: false,
+      super: false
+    };
+
+    let lastTapDir = 0;
+    let lastTapTime = 0;
+
+    function triggerDoubleTapCheck(dir) {
+      const now = performance.now();
+      if (dir === lastTapDir && now - lastTapTime < 260) {
+        touchPad.dash = true;
+        setTimeout(() => { touchPad.dash = false; }, 120);
+      }
+      lastTapDir = dir;
+      lastTapTime = now;
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (!keys[e.code]) {
+        if (e.code === 'KeyA') triggerDoubleTapCheck(-1);
+        if (e.code === 'KeyD') triggerDoubleTapCheck(1);
+      }
+      keys[e.code] = true;
+      if (e.code === 'Escape' || e.code === 'Enter') {
+        if (STATE.screen === 'FIGHTING' && e.code === 'Escape') pauseMatch();
+        else if (STATE.screen === 'PAUSED') resumeMatch();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    function bindPadHold(btnId, keyName, tapDir) {
+      const el = document.getElementById(btnId);
+      if (!el) return;
+      const press = (e) => {
+        if (e) e.preventDefault();
+        sfx.unlock();
+        if (tapDir && !touchPad[keyName]) triggerDoubleTapCheck(tapDir);
+        el.classList.add('pressed');
+        touchPad[keyName] = true;
+      };
+      const release = (e) => {
+        if (e) e.preventDefault();
+        el.classList.remove('pressed');
+        touchPad[keyName] = false;
+      };
+      el.addEventListener('touchstart', press, { passive: false });
+      el.addEventListener('touchend', release, { passive: false });
+      el.addEventListener('touchcancel', release, { passive: false });
+      el.addEventListener('mousedown', press);
+      window.addEventListener('mouseup', () => {
+        if (touchPad[keyName]) release();
+      });
+    }
+
+    bindPadHold('btn-pad-left', 'left', -1);
+    bindPadHold('btn-pad-right', 'right', 1);
+    bindPadHold('btn-pad-up', 'up', 0);
+    bindPadHold('btn-pad-block', 'down', 0);
+    bindPadHold('btn-pad-dash', 'dash', 0);
+    bindPadHold('btn-act-punch', 'punch', 0);
+    bindPadHold('btn-act-kick', 'kick', 0);
+    bindPadHold('btn-act-laser', 'laser', 0);
+    bindPadHold('btn-act-super', 'super', 0);
+
+    function getLocalP1Input() {
+      return {
+        left: Boolean(keys['KeyA'] || touchPad.left),
+        right: Boolean(keys['KeyD'] || touchPad.right),
+        up: Boolean(keys['KeyW'] || touchPad.up),
+        down: Boolean(keys['KeyS'] || touchPad.down),
+        dash: Boolean(keys['ShiftLeft'] || keys['KeyQ'] || touchPad.dash),
+        punch: Boolean(keys['KeyF'] || touchPad.punch),
+        kick: Boolean(keys['KeyG'] || touchPad.kick),
+        laser: Boolean(keys['KeyH'] || touchPad.laser),
+        super: Boolean(keys['KeyR'] || touchPad.super)
+      };
+    }
+
+    function getLocalP2Input() {
+      return {
+        left: Boolean(keys['ArrowLeft']),
+        right: Boolean(keys['ArrowRight']),
+        up: Boolean(keys['ArrowUp']),
+        down: Boolean(keys['ArrowDown']),
+        dash: Boolean(keys['ShiftRight'] || keys['Slash']),
+        punch: Boolean(keys['KeyK']),
+        kick: Boolean(keys['KeyL']),
+        laser: Boolean(keys['Semicolon']),
+        super: Boolean(keys['KeyP'])
+      };
+    }
+
+    function computeCpuInput(cpu, player, dt) {
+      const inp = { left: false, right: false, up: false, down: false, dash: false, punch: false, kick: false, laser: false, super: false };
+      if (STATE.screen !== 'FIGHTING') return inp;
+
+      const dist = Math.abs(player.x - cpu.x);
+      const incomingProj = projectiles.find((p) => p.owner !== cpu.slot && Math.abs(p.x - cpu.x) < 150);
+
+      cpu.aiTimer -= dt;
+      if (cpu.aiTimer <= 0) {
+        cpu.aiTimer = 0.22 + Math.random() * 0.25;
+        const roll = Math.random();
+        if (incomingProj && roll < 0.72) {
+          cpu.aiAction = roll < 0.45 ? 'BLOCK' : 'JUMP';
+        } else if (cpu.superMeter >= 100 && dist < 380 && roll < 0.75) {
+          cpu.aiAction = 'SUPER';
+        } else if (dist > 230) {
+          cpu.aiAction = roll < 0.52 ? 'APPROACH' : roll < 0.85 ? 'LASER' : 'DASH_IN';
+        } else if (dist > 88) {
+          cpu.aiAction = roll < 0.55 ? 'APPROACH' : roll < 0.78 ? 'KICK' : 'BLOCK';
+        } else {
+          cpu.aiAction = roll < 0.48 ? 'PUNCH' : roll < 0.75 ? 'KICK' : roll < 0.9 ? 'BLOCK' : 'RETREAT';
+        }
+      }
+
+      if (cpu.aiAction === 'APPROACH') {
+        if (player.x < cpu.x) inp.left = true;
+        else inp.right = true;
+      } else if (cpu.aiAction === 'RETREAT') {
+        if (player.x < cpu.x) inp.right = true;
+        else inp.left = true;
+      } else if (cpu.aiAction === 'DASH_IN') {
+        if (player.x < cpu.x) inp.left = true;
+        else inp.right = true;
+        inp.dash = true;
+      } else if (cpu.aiAction === 'BLOCK') {
+        inp.down = true;
+      } else if (cpu.aiAction === 'JUMP') {
+        inp.up = true;
+      } else if (cpu.aiAction === 'PUNCH') {
+        inp.punch = true;
+      } else if (cpu.aiAction === 'KICK') {
+        inp.kick = true;
+      } else if (cpu.aiAction === 'LASER') {
+        inp.laser = true;
+      } else if (cpu.aiAction === 'SUPER') {
+        inp.super = true;
+      }
+      return inp;
+    }
+
+    /* ========================================================================
+       7. ROUND & MATCH FLOW (BEST OF 3 ROUNDS)
+       ======================================================================== */
+    function showAnnouncer(mainText, subText) {
+      announcerMain.textContent = mainText;
+      announcerSub.textContent = subText || '';
+      announcerBanner.classList.add('visible');
+    }
+
+    function hideAnnouncer() {
+      announcerBanner.classList.remove('visible');
+    }
+
+    function initArenaSkyline() {
+      STATE.skylineStars = [];
+      for (let i = 0; i < 42; i++) {
+        STATE.skylineStars.push({
+          x: Math.random() * W,
+          y: Math.random() * (H * 0.44),
+          r: 0.8 + Math.random() * 1.6,
+          twinkle: Math.random() * Math.PI * 2
+        });
+      }
+      STATE.searchlights = [
+        { x: W * 0.24, angle: -0.45, speed: 0.55 },
+        { x: W * 0.76, angle: 0.45, speed: -0.48 }
+      ];
+      STATE.clouds = [
+        { x: W * 0.18, y: H * 0.18, w: 130, speed: 12 },
+        { x: W * 0.65, y: H * 0.13, w: 165, speed: 8 },
+        { x: W * 0.88, y: H * 0.24, w: 110, speed: 15 }
+      ];
+      STATE.patrolJets = [
+        { x: -60, y: H * 0.22, vx: 115 },
+        { x: W + 90, y: H * 0.31, vx: -95 }
+      ];
+    }
+
+    function setupRound(roundNum) {
+      resizeArena();
+      STATE.roundNum = roundNum;
+      STATE.timer = 60;
+      STATE.screen = 'INTRO';
+      STATE.stateTimer = 1.45;
+      STATE.screenShake = 0;
+      STATE.hitstop = 0;
+
+      projectiles = [];
+      particles = [];
+      popups = [];
+      superBeams = [];
+
+      const span = Math.min(260, W * 0.28);
+      fighters = [
+        createFighter(0, STATE.p1Choice, W * 0.5 - span, 1),
+        createFighter(1, STATE.p2Choice, W * 0.5 + span, -1)
+      ];
+
+      hudRoundLabel.textContent = roundNum === 3 ? 'FINAL ROUND' : `ROUND ${roundNum}`;
+      hudP1Name.textContent = `P1: ${FIGHTERS[STATE.p1Choice].name.toUpperCase()}`;
+      const p2Prefix = STATE.mode === 'CPU' ? 'CPU' : 'P2';
+      hudP2Name.textContent = `${p2Prefix}: ${FIGHTERS[STATE.p2Choice].name.toUpperCase()}`;
+
+      p1SuperName.textContent = FIGHTERS[STATE.p1Choice].superShort;
+      p2SuperName.textContent = FIGHTERS[STATE.p2Choice].superShort;
+
+      const mySpec = STATE.mode === 'ONLINE' && peerNet.role === 'GUEST'
+        ? FIGHTERS[STATE.p2Choice]
+        : FIGHTERS[STATE.p1Choice];
+      btnSuperLbl.textContent = mySpec.superShort.split(' ')[0];
+
+      document.getElementById('p1-star-1').classList.toggle('won', STATE.p1Wins >= 1);
+      document.getElementById('p1-star-2').classList.toggle('won', STATE.p1Wins >= 2);
+      document.getElementById('p2-star-1').classList.toggle('won', STATE.p2Wins >= 1);
+      document.getElementById('p2-star-2').classList.toggle('won', STATE.p2Wins >= 2);
+
+      const roundTitle = roundNum === 3 ? 'FINAL ROUND' : `ROUND ${roundNum}`;
+      showAnnouncer(roundTitle, 'SUPERAVY CITY SKYLINE — HEROES HALL');
+      sfx.playAnnouncerBell(false);
+      updateFightingHud();
+    }
+
+    function startMatch(fromRemotePacket) {
+      sfx.unlock();
+      STATE.p1Wins = 0;
+      STATE.p2Wins = 0;
+      STATE.p1Locked = false;
+      STATE.p2Locked = false;
+
+      const modeText =
+        STATE.mode === 'CPU'
+          ? '1P VS CPU • BEST OF 3'
+          : STATE.mode === 'LOCAL2P'
+          ? '2P LOCAL VERSUS • BEST OF 3'
+          : `ONLINE P2P ${peerNet.roomCode || 'LIVE'} • BEST OF 3`;
+      hudModeBadge.textContent = modeText;
+
+      if (STATE.mode === 'ONLINE' && !fromRemotePacket && peerNet.role === 'HOST') {
+        sendPeerPacket({ type: 'START_MATCH', p1: STATE.p1Choice, p2: STATE.p2Choice });
+      }
+
+      startModal.classList.add('hidden');
+      pauseModal.classList.add('hidden');
+      resultModal.classList.add('hidden');
+
+      initArenaSkyline();
+      setupRound(1);
+    }
+
+    function finishRound(winnerSlot) {
+      if (STATE.screen !== 'FIGHTING') return;
+      STATE.screen = 'ROUND_OVER';
+      STATE.stateTimer = 2.2;
+      sfx.playAnnouncerBell(true);
+
+      const f0 = fighters[0];
+      const f1 = fighters[1];
+
+      if (winnerSlot === -1) {
+        if (f0.hp > f1.hp) winnerSlot = 0;
+        else if (f1.hp > f0.hp) winnerSlot = 1;
+        else winnerSlot = 0;
+        showAnnouncer('TIME OVER!', `${fighters[winnerSlot].spec.name.toUpperCase()} TAKES THE ROUND!`);
+      } else {
+        const winner = fighters[winnerSlot];
+        const isPerfect = winner.hp >= winner.maxHp;
+        showAnnouncer(isPerfect ? 'PERFECT K.O.!' : 'K.O.!', `${winner.spec.name.toUpperCase()} WINS ROUND ${STATE.roundNum}!`);
+      }
+
+      if (winnerSlot === 0) STATE.p1Wins += 1;
+      else STATE.p2Wins += 1;
+
+      document.getElementById('p1-star-1').classList.toggle('won', STATE.p1Wins >= 1);
+      document.getElementById('p1-star-2').classList.toggle('won', STATE.p1Wins >= 2);
+      document.getElementById('p2-star-1').classList.toggle('won', STATE.p2Wins >= 1);
+      document.getElementById('p2-star-2').classList.toggle('won', STATE.p2Wins >= 2);
+    }
+
+    function showMatchResult() {
+      STATE.screen = 'MATCH_OVER';
+      hideAnnouncer();
+      const p1Won = STATE.p1Wins > STATE.p2Wins;
+      const champion = p1Won ? FIGHTERS[STATE.p1Choice] : FIGHTERS[STATE.p2Choice];
+      const prefix = p1Won ? 'P1' : STATE.mode === 'CPU' ? 'CPU' : 'P2';
+
+      document.getElementById('result-winner-title').textContent = `${prefix}: ${champion.name.toUpperCase()} WINS!`;
+      document.getElementById('result-winner-sub').textContent =
+        `${STATE.p1Wins} - ${STATE.p2Wins} VICTORY AT HEROES HALL ROOFTOP`;
+      resultModal.classList.remove('hidden');
+    }
+
+    function pauseMatch() {
+      if (STATE.screen !== 'FIGHTING') return;
+      STATE.screen = 'PAUSED';
+      pauseModal.classList.remove('hidden');
+    }
+
+    function resumeMatch() {
+      if (STATE.screen !== 'PAUSED') return;
+      sfx.unlock();
+      STATE.screen = 'FIGHTING';
+      pauseModal.classList.add('hidden');
+    }
+
+    function returnToRoster() {
+      STATE.screen = 'SELECT';
+      STATE.p1Locked = false;
+      STATE.p2Locked = false;
+      hideAnnouncer();
+      pauseModal.classList.add('hidden');
+      resultModal.classList.add('hidden');
+      startModal.classList.remove('hidden');
+      refreshRosterUI();
+    }
+
+    function updateFightingHud() {
+      if (fighters.length < 2) return;
+      const f0 = fighters[0];
+      const f1 = fighters[1];
+
+      const p1Pct = Math.max(0, (f0.hp / f0.maxHp) * 100);
+      const p1TrailPct = Math.max(p1Pct, (f0.hpTrail / f0.maxHp) * 100);
+      p1HpFill.style.width = `calc(${p1Pct}% - 4px)`;
+      p1HpTrail.style.width = `calc(${p1TrailPct}% - 4px)`;
+      p1HpFill.classList.toggle('danger', p1Pct <= 25);
+
+      const p2Pct = Math.max(0, (f1.hp / f1.maxHp) * 100);
+      const p2TrailPct = Math.max(p2Pct, (f1.hpTrail / f1.maxHp) * 100);
+      p2HpFill.style.width = `calc(${p2Pct}% - 4px)`;
+      p2HpTrail.style.width = `calc(${p2TrailPct}% - 4px)`;
+      p2HpFill.classList.toggle('danger', p2Pct <= 25);
+
+      roundTimerEl.textContent = String(Math.ceil(STATE.timer)).padStart(2, '0');
+      roundTimerEl.classList.toggle('low', STATE.timer <= 10);
+
+      const updateSegments = (meter, boxEl, pctEl, segs) => {
+        const val = Math.floor(meter);
+        pctEl.textContent = val >= 100 ? 'MAX!' : `${val}%`;
+        boxEl.classList.toggle('maxed', val >= 100);
+        for (let i = 0; i < 3; i++) {
+          const segMin = i * 33.33;
+          const segFill = Math.max(0, Math.min(100, ((meter - segMin) / 33.33) * 100));
+          segs[i].style.width = `${segFill}%`;
+        }
+      };
+
+      updateSegments(f0.superMeter, p1SuperBox, p1SuperPct, p1Segs);
+      updateSegments(f1.superMeter, p2SuperBox, p2SuperPct, p2Segs);
+
+      const localFighter = STATE.mode === 'ONLINE' && peerNet.role === 'GUEST' ? f1 : f0;
+      btnSuperPad.classList.toggle('ready', localFighter.superMeter >= 100);
+    }
+
+    /* ========================================================================
+       8. SIMULATION UPDATE LOOP
+       ======================================================================== */
+    function updateFighterPhysicsAndActions(f, opponent, inp, dt) {
+      const groundY = getGroundY();
+
+      if (f.hitFlash > 0) f.hitFlash = Math.max(0, f.hitFlash - dt);
+      if (f.dashCooldown > 0) f.dashCooldown = Math.max(0, f.dashCooldown - dt);
+      if (f.shieldTimer > 0) f.shieldTimer = Math.max(0, f.shieldTimer - dt);
+      if (f.cloakTimer > 0) f.cloakTimer = Math.max(0, f.cloakTimer - dt);
+      if (f.comboTimer > 0) {
+        f.comboTimer -= dt;
+        if (f.comboTimer <= 0) f.comboCount = 0;
+      }
+
+      if (f.hpTrail > f.hp) {
+        f.hpTrail = Math.max(f.hp, f.hpTrail - 260 * dt);
+      }
+
+      // Victor V. Orbital Barrage Super follow-up strikes
+      if (f.orbitalTimer > 0 && f.orbitalShots > 0) {
+        f.orbitalTimer -= dt;
+        const expectedLeft = Math.ceil((f.orbitalTimer / 1.6) * 5);
+        if (expectedLeft < f.orbitalShots) {
+          f.orbitalShots--;
+          const dropX = Math.max(60, Math.min(W - 60, opponent.x + (Math.random() - 0.5) * 140));
+          projectiles.push({
+            owner: f.slot,
+            fighterId: 'victor_missile',
+            x: dropX,
+            y: 40,
+            vx: 0,
+            vy: 620,
+            radius: 14,
+            damage: 55,
+            color: '#ef4444',
+            core: '#fde047',
+            life: 1.5
+          });
+          sfx.playLaser('victor');
+        }
+      }
+
+      if (f.y >= groundY - 1 && (f.state === 'IDLE' || f.state === 'WALK' || f.state === 'CROUCH')) {
+        f.facing = opponent.x >= f.x ? 1 : -1;
+      }
+
+      if (f.state === 'HITSTUN' || f.state === 'KNOCKDOWN' || f.state === 'DASH') {
+        f.stateTimer -= dt;
+        if (f.stateTimer <= 0 && f.y >= groundY - 1) {
+          f.state = 'IDLE';
+        }
+      } else if (f.state === 'ATTACK') {
+        f.stateTimer -= dt;
+
+        if (!f.attackHitApplied && (f.attackType === 'PUNCH' || f.attackType === 'KICK')) {
+          const reach = f.attackType === 'KICK' ? 88 : 74;
+          const dist = Math.abs(opponent.x - f.x);
+          const inFront = (opponent.x - f.x) * f.facing >= -12;
+          const yDiff = Math.abs(opponent.y - f.y);
+
+          if (inFront && dist <= reach && yDiff <= 68) {
+            f.attackHitApplied = true;
+            const isHeavy = f.attackType === 'KICK' || f.comboStep === 3;
+            const dmg = f.attackType === 'KICK' ? 92 : f.comboStep === 3 ? 68 : 42;
+            applyDamage(f, opponent, dmg, isHeavy, isHeavy, f.spec.accent);
+          }
+        }
+
+        if (f.stateTimer <= 0) {
+          f.state = f.y < groundY - 1 ? 'JUMP' : 'IDLE';
+          f.attackType = null;
+        }
+      }
+
+      const canAct = f.state === 'IDLE' || f.state === 'WALK' || f.state === 'JUMP' || f.state === 'CROUCH';
+      f.crouching = false;
+      f.blocking = false;
+
+      if (canAct && STATE.screen === 'FIGHTING') {
+        const holdingBack = (f.facing === 1 && inp.left) || (f.facing === -1 && inp.right);
+        if (inp.down || holdingBack) {
+          f.blocking = true;
+        }
+
+        if (inp.down && f.y >= groundY - 1) {
+          f.crouching = true;
+          f.state = 'CROUCH';
+          f.vx *= 0.6;
+        } else {
+          let moveDir = 0;
+          if (inp.left) moveDir -= 1;
+          if (inp.right) moveDir += 1;
+
+          if (inp.dash && moveDir !== 0 && f.dashCooldown <= 0) {
+            f.state = 'DASH';
+            f.stateTimer = 0.18;
+            f.dashCooldown = 0.65;
+            f.vx = moveDir * (f.spec.speed * 2.25);
+            sfx.playWhiff();
+            spawnHitSparks(f.x, f.y - 45, f.spec.accent, 8);
+          } else {
+            f.vx = moveDir * f.spec.speed;
+            if (f.y >= groundY - 1) {
+              f.state = moveDir !== 0 ? 'WALK' : 'IDLE';
+              if (moveDir !== 0) f.animPhase += 12 * dt;
+            }
+          }
+
+          if (inp.up && f.y >= groundY - 1) {
+            f.vy = f.spec.jumpVel;
+            f.state = 'JUMP';
+            sfx.playWhiff();
+          }
+        }
+
+        if (inp.super && f.superMeter >= 100) {
+          startAttack(f, opponent, 'SUPER');
+        } else if (inp.laser) {
+          startAttack(f, opponent, 'LASER');
+        } else if (inp.kick) {
+          startAttack(f, opponent, 'KICK');
+        } else if (inp.punch) {
+          startAttack(f, opponent, 'PUNCH');
+        }
+      }
+
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+
+      if (f.y < groundY) {
+        f.vy += 1560 * dt;
+      } else {
+        f.y = groundY;
+        f.vy = 0;
+        if (f.state === 'JUMP') f.state = 'IDLE';
+      }
+
+      if (f.y >= groundY && f.state !== 'DASH') {
+        f.vx *= Math.pow(0.001, dt);
+      }
+
+      const wallPad = 48;
+      f.x = Math.max(wallPad, Math.min(W - wallPad, f.x));
+    }
+
+    function updateSimulation(dt) {
+      STATE.time += dt;
+
+      for (const s of STATE.searchlights) {
+        s.angle = Math.sin(STATE.time * s.speed) * 0.55;
+      }
+      for (const c of STATE.clouds) {
+        c.x += c.speed * dt;
+        if (c.x - c.w > W + 40) c.x = -c.w - 20;
+      }
+      for (const jet of STATE.patrolJets) {
+        jet.x += jet.vx * dt;
+        if (jet.vx > 0 && jet.x > W + 100) jet.x = -80;
+        if (jet.vx < 0 && jet.x < -100) jet.x = W + 80;
+      }
+
+      if (STATE.screenShake > 0) {
+        STATE.screenShake = Math.max(0, STATE.screenShake - 34 * dt);
+      }
+
+      if (STATE.hitstop > 0) {
+        STATE.hitstop -= dt;
+        return;
+      }
+
+      if (STATE.screen === 'PAUSED' || STATE.screen === 'SELECT' || STATE.screen === 'MATCH_OVER') {
+        return;
+      }
+
+      if (STATE.screen === 'INTRO') {
+        STATE.stateTimer -= dt;
+        if (STATE.stateTimer <= 0.45 && announcerMain.textContent !== 'FIGHT!') {
+          showAnnouncer('FIGHT!', 'DEFEAT YOUR RIVAL!');
+        }
+        if (STATE.stateTimer <= 0) {
+          hideAnnouncer();
+          STATE.screen = 'FIGHTING';
+        }
+        return;
+      }
+
+      if (STATE.screen === 'ROUND_OVER') {
+        STATE.stateTimer -= dt;
+        for (const f of fighters) {
+          const gY = getGroundY();
+          f.x = Math.max(48, Math.min(W - 48, f.x + f.vx * dt));
+          if (f.y < gY) {
+            f.y = Math.min(gY, f.y + f.vy * dt);
+            f.vy += 1560 * dt;
+          }
+          if (f.hpTrail > f.hp) f.hpTrail = Math.max(f.hp, f.hpTrail - 320 * dt);
+        }
+        updateFightingHud();
+
+        if (STATE.stateTimer <= 0) {
+          if (STATE.p1Wins >= 2 || STATE.p2Wins >= 2) {
+            showMatchResult();
+          } else {
+            setupRound(STATE.roundNum + 1);
+          }
+        }
+        return;
+      }
+
+      // FIGHTING STATE
+      STATE.timer = Math.max(0, STATE.timer - dt);
+      if (STATE.timer <= 0) {
+        finishRound(-1);
+        return;
+      }
+
+      const f0 = fighters[0];
+      const f1 = fighters[1];
+
+      let p1Inp = getLocalP1Input();
+      let p2Inp;
+
+      if (STATE.mode === 'CPU') {
+        p2Inp = computeCpuInput(f1, f0, dt);
+      } else if (STATE.mode === 'LOCAL2P') {
+        p2Inp = getLocalP2Input();
+      } else {
+        // ONLINE PEERJS MODE
+        if (peerNet.role === 'HOST') {
+          p2Inp = peerNet.remoteInput;
+        } else {
+          // Guest sends local touch/keyboard input to Host
+          const guestLocal = getLocalP1Input();
+          sendPeerPacket({ type: 'INPUT', input: guestLocal });
+          p1Inp = peerNet.remoteInput;
+          p2Inp = guestLocal;
+        }
+      }
+
+      updateFighterPhysicsAndActions(f0, f1, p1Inp, dt);
+      updateFighterPhysicsAndActions(f1, f0, p2Inp, dt);
+
+      // Push apart if fighters overlap horizontally on the ground
+      const minSep = 46;
+      const dx = f1.x - f0.x;
+      if (Math.abs(dx) < minSep && Math.abs(f1.y - f0.y) < 55) {
+        const push = (minSep - Math.abs(dx)) * 0.5;
+        const dir = dx >= 0 ? 1 : -1;
+        f0.x = Math.max(48, Math.min(W - 48, f0.x - dir * push));
+        f1.x = Math.max(48, Math.min(W - 48, f1.x + dir * push));
+      }
+
+      // Superavy Solar Nova Hyper Beams
+      for (let i = superBeams.length - 1; i >= 0; i--) {
+        const sb = superBeams[i];
+        sb.life -= dt;
+        const owner = fighters[sb.owner];
+        const target = fighters[1 - sb.owner];
+        sb.x = owner.x + owner.facing * 26;
+        sb.y = owner.y - 72;
+        sb.dir = owner.facing;
+
+        const inBeamDir = (target.x - sb.x) * sb.dir >= 0;
+        if (inBeamDir && Math.abs(target.y - sb.y) < 88 && sb.hitTicks < 4) {
+          sb.hitTicks++;
+          applyDamage(owner, target, 62, true, sb.hitTicks >= 4, '#ffd24c');
+        }
+        if (sb.life <= 0) superBeams.splice(i, 1);
+      }
+
+      // Ranged Projectiles & Orbital Missiles
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const pr = projectiles[i];
+        pr.x += (pr.vx || 0) * dt;
+        pr.y += (pr.vy || 0) * dt;
+        pr.life -= dt;
+
+        const target = fighters[1 - pr.owner];
+        const attacker = fighters[pr.owner];
+        const targetCenterY = target.y - (target.crouching ? 38 : 58);
+
+        if (Math.hypot(pr.x - target.x, pr.y - targetCenterY) <= pr.radius + 26) {
+          applyDamage(attacker, target, pr.damage, pr.fighterId === 'victor_missile', pr.fighterId === 'victor_missile', pr.color);
+          projectiles.splice(i, 1);
+          continue;
+        }
+
+        if (pr.life <= 0 || pr.x < -50 || pr.x > W + 50 || pr.y > getGroundY() + 10) {
+          if (pr.y >= getGroundY()) spawnHitSparks(pr.x, getGroundY(), '#f97316', 10);
+          projectiles.splice(i, 1);
+        }
+      }
+
+      // Particles & Floating Popups
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const pop = popups[i];
+        pop.y -= 36 * dt;
+        pop.life -= dt;
+        if (pop.life <= 0) popups.splice(i, 1);
+      }
+
+      // Host authoritative state sync (~25-30 Hz) in Online PeerJS mode
+      if (STATE.mode === 'ONLINE' && peerNet.role === 'HOST') {
+        peerNet.syncTimer -= dt;
+        if (peerNet.syncTimer <= 0) {
+          peerNet.syncTimer = 0.04;
+          sendPeerPacket({
+            type: 'STATE_SYNC',
+            screen: STATE.screen,
+            timer: STATE.timer,
+            roundNum: STATE.roundNum,
+            p1Wins: STATE.p1Wins,
+            p2Wins: STATE.p2Wins,
+            f0: { x: f0.x, y: f0.y, hp: f0.hp, superMeter: f0.superMeter, state: f0.state, facing: f0.facing, shieldTimer: f0.shieldTimer, cloakTimer: f0.cloakTimer },
+            f1: { x: f1.x, y: f1.y, hp: f1.hp, superMeter: f1.superMeter, state: f1.state, facing: f1.facing, shieldTimer: f1.shieldTimer, cloakTimer: f1.cloakTimer }
+          });
+        }
+      }
+
+      updateFightingHud();
+    }
+
+    /* ========================================================================
+       9. ARENA & CHARACTER RENDERING PIPELINE
+       ======================================================================== */
+    function drawHeroesHallArena() {
+      const groundY = getGroundY();
+
+      // Sunset / Twilight Superavy City Sky Gradient
+      const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+      sky.addColorStop(0, '#040b1c');
+      sky.addColorStop(0.42, '#132a63');
+      sky.addColorStop(0.78, '#3b2868');
+      sky.addColorStop(1, '#ea580c');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, groundY);
+
+      // Twinkling Stars
+      for (const st of STATE.skylineStars) {
+        const alpha = 0.4 + Math.sin(STATE.time * 3 + st.twinkle) * 0.35;
+        ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Drifting Twilight Clouds
+      ctx.fillStyle = 'rgba(255, 210, 170, 0.14)';
+      for (const cl of STATE.clouds) {
+        ctx.beginPath();
+        ctx.roundRect(cl.x, cl.y, cl.w, 18, 9);
+        ctx.fill();
+      }
+
+      // Distant OSP Patrol Jets
+      for (const jet of STATE.patrolJets) {
+        ctx.save();
+        ctx.translate(jet.x, jet.y);
+        if (jet.vx < 0) ctx.scale(-1, 1);
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath();
+        ctx.moveTo(18, 0);
+        ctx.lineTo(-14, -6);
+        ctx.lineTo(-10, 0);
+        ctx.lineTo(-14, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(-24, -1.5, 11, 3);
+        ctx.restore();
+      }
+
+      // Animated Searchlights
+      for (const sl of STATE.searchlights) {
+        ctx.save();
+        ctx.translate(sl.x, groundY - 40);
+        ctx.rotate(sl.angle);
+        const beamGrad = ctx.createLinearGradient(0, 0, 0, -H * 0.75);
+        beamGrad.addColorStop(0, 'rgba(255, 210, 76, 0.22)');
+        beamGrad.addColorStop(1, 'rgba(255, 210, 76, 0)');
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(-12, 0);
+        ctx.lineTo(-95, -H * 0.75);
+        ctx.lineTo(95, -H * 0.75);
+        ctx.lineTo(12, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Superavy City Distant Skyscrapers
+      const buildingCount = Math.ceil(W / 68) + 2;
+      for (let i = 0; i < buildingCount; i++) {
+        const bx = i * 68 - 20;
+        const bh = 95 + ((i * 47) % 130);
+        const by = groundY - bh;
+        ctx.fillStyle = i % 2 === 0 ? '#081533' : '#0b1d45';
+        ctx.fillRect(bx, by, 58, bh);
+
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(253, 224, 71, 0.45)' : 'rgba(125, 211, 252, 0.35)';
+        for (let wy = by + 12; wy < groundY - 18; wy += 16) {
+          for (let wx = bx + 8; wx < bx + 48; wx += 14) {
+            if ((wx + wy + i) % 3 !== 0) {
+              ctx.fillRect(wx, wy, 6, 8);
+            }
+          }
+        }
+      }
+
+      // Center Landmark: HEROES HALL Tower Emblem
+      const towerW = Math.min(180, W * 0.26);
+      const towerH = Math.min(225, H * 0.44);
+      const towerX = W * 0.5 - towerW * 0.5;
+      const towerY = groundY - towerH;
+      ctx.fillStyle = '#0c1f4a';
+      ctx.strokeStyle = 'rgba(255, 210, 76, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.fillRect(towerX, towerY, towerW, towerH);
+      ctx.strokeRect(towerX, towerY, towerW, towerH);
+
+      ctx.fillStyle = '#172554';
+      ctx.fillRect(towerX + 10, towerY + 14, towerW - 20, 22);
+      ctx.fillStyle = '#ffd24c';
+      ctx.font = '900 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('HEROES HALL', W * 0.5, towerY + 29);
+      drawStar(ctx, W * 0.5, towerY + 72, 5, 22, 9.5, '#ffd24c', '#b45309');
+
+      // Rooftop Battle Deck Floor
+      const deckGrad = ctx.createLinearGradient(0, groundY, 0, H);
+      deckGrad.addColorStop(0, '#1e293b');
+      deckGrad.addColorStop(0.18, '#0f172a');
+      deckGrad.addColorStop(1, '#030712');
+      ctx.fillStyle = deckGrad;
+      ctx.fillRect(0, groundY, W, H - groundY);
+
+      ctx.fillStyle = '#f5b700';
+      ctx.fillRect(0, groundY, W, 5);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.lineWidth = 1.5;
+      for (let gx = 40; gx < W; gx += 80) {
+        ctx.beginPath();
+        ctx.moveTo(gx, groundY + 5);
+        ctx.lineTo(gx - 28, H);
+        ctx.stroke();
+      }
+    }
+
+    function drawFighterSprite(f) {
+      ctx.save();
+      ctx.translate(f.x, f.y);
+
+      const groundY = getGroundY();
+      const heightAbove = Math.max(0, groundY - f.y);
+      const shadowScale = Math.max(0.35, 1 - heightAbove / 280);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(0, heightAbove + 2, 28 * shadowScale, 7 * shadowScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (f.cloakTimer > 0) {
+        ctx.globalAlpha = 0.22 + Math.sin(STATE.time * 18) * 0.06;
+      }
+
+      ctx.scale(f.facing, 1);
+
+      if (f.state === 'KO' || f.state === 'KNOCKDOWN') {
+        ctx.rotate(-Math.PI * 0.45);
+        ctx.translate(0, -18);
+      } else if (f.crouching) {
+        ctx.scale(1.06, 0.76);
+      } else if (f.state === 'HITSTUN') {
+        ctx.rotate(-0.18);
+      }
+
+      const walkBob = f.state === 'WALK' ? Math.sin(f.animPhase) * 4 : 0;
+      const strikeExtend = f.state === 'ATTACK' && (f.attackType === 'PUNCH' || f.attackType === 'KICK') ? 26 : 0;
+      const isKick = f.state === 'ATTACK' && f.attackType === 'KICK';
+      const flash = f.hitFlash > 0;
+
+      if (f.id === 'victor') {
+        ctx.fillStyle = flash ? '#ffffff' : '#1e293b';
+        ctx.fillRect(-16, -44, 13, 44);
+        ctx.fillRect(4, -44 + walkBob, 13 + (isKick ? 18 : 0), 44 - walkBob);
+
+        ctx.fillStyle = flash ? '#ffffff' : '#7f1d1d';
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-22, -92, 44, 52, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.arc(4, -68, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = flash ? '#ffffff' : '#991b1b';
+        ctx.fillRect(-6, -84, 28 + strikeExtend, 15);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(14 + strikeExtend, -86, 14, 19);
+
+        ctx.fillStyle = flash ? '#ffffff' : '#991b1b';
+        ctx.beginPath();
+        ctx.arc(0, -104, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(2, -108, 12, 5);
+      } else if (f.id === 'amy') {
+        ctx.fillStyle = '#6b21a8';
+        ctx.strokeStyle = '#ffd24c';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-10, -86);
+        ctx.lineTo(-34 - walkBob, -12);
+        ctx.lineTo(-10, -16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#f1ba96';
+        ctx.fillRect(-11, -40, 8, 22);
+        ctx.fillRect(4, -40 + walkBob, 8 + (isKick ? 18 : 0), 22);
+        ctx.fillStyle = '#581c87';
+        ctx.fillRect(-12, -20, 10, 20);
+        ctx.fillRect(3, -20 + walkBob, 10 + (isKick ? 18 : 0), 20 - walkBob);
+
+        ctx.fillStyle = '#7e22ce';
+        ctx.beginPath();
+        ctx.moveTo(-14, -48);
+        ctx.lineTo(14, -48);
+        ctx.lineTo(18, -32);
+        ctx.lineTo(-18, -32);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = flash ? '#ffffff' : '#f8fafc';
+        ctx.fillRect(-14, -86, 28, 38);
+        drawStar(ctx, 4, -68, 5, 7, 3, '#ffd24c', null);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-2, -80, 22 + strikeExtend, 10);
+        ctx.fillStyle = '#f5b700';
+        ctx.fillRect(12 + strikeExtend, -81, 9, 12);
+
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(-4, -98, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f1ba96';
+        ctx.beginPath();
+        ctx.arc(2, -98, 11, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (f.id === 'stella') {
+        ctx.fillStyle = '#09090b';
+        ctx.strokeStyle = '#a855f7';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-10, -86);
+        ctx.lineTo(-34 - walkBob, -12);
+        ctx.lineTo(-10, -16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = flash ? '#ffffff' : '#18181b';
+        ctx.strokeStyle = '#a855f7';
+        ctx.fillRect(-12, -44, 9, 44);
+        ctx.fillRect(4, -44 + walkBob, 9 + (isKick ? 18 : 0), 44 - walkBob);
+        ctx.fillRect(-14, -86, 28, 44);
+        ctx.strokeRect(-14, -86, 28, 44);
+
+        drawStar(ctx, 3, -46, 5, 6.5, 3, '#ffd24c', null);
+
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(-2, -80, 22 + strikeExtend, 10);
+        ctx.fillStyle = '#f5b700';
+        ctx.fillRect(12 + strikeExtend, -81, 9, 12);
+
+        ctx.fillStyle = '#eab308';
+        ctx.beginPath();
+        ctx.arc(-4, -98, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#eab38f';
+        ctx.beginPath();
+        ctx.arc(2, -98, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#c084fc';
+        ctx.fillRect(4, -101, 7, 3);
+      } else {
+        ctx.fillStyle = '#1d4ed8';
+        ctx.strokeStyle = '#ffd24c';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-10, -88);
+        ctx.lineTo(-36 - walkBob, -12);
+        ctx.lineTo(-10, -16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = flash ? '#ffffff' : '#e2e8f0';
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(-13, -44, 10, 44);
+        ctx.fillRect(4, -44 + walkBob, 10 + (isKick ? 18 : 0), 44 - walkBob);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(-16, -88, 32, 46);
+        ctx.strokeRect(-16, -88, 32, 46);
+
+        ctx.fillStyle = '#f5b700';
+        ctx.fillRect(-16, -47, 32, 6);
+        ctx.fillStyle = '#2563eb';
+        ctx.beginPath();
+        ctx.arc(4, -44, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(-2, -82, 24 + strikeExtend, 11);
+        ctx.fillStyle = '#f5b700';
+        ctx.fillRect(13 + strikeExtend, -83, 10, 13);
+
+        ctx.fillStyle = '#d99b72';
+        ctx.beginPath();
+        ctx.arc(0, -100, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#1c1917';
+        ctx.beginPath();
+        ctx.arc(-1, -106, 13, Math.PI * 0.9, Math.PI * 2.1);
+        ctx.fill();
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(4, -102, 7, 3);
+      }
+
+      if (f.shieldTimer > 0) {
+        ctx.globalAlpha = 1;
+        const r = 64 + Math.sin(STATE.time * 16) * 3;
+        const sGrad = ctx.createRadialGradient(0, -54, r * 0.25, 0, -54, r);
+        sGrad.addColorStop(0, 'rgba(192, 132, 252, 0.08)');
+        sGrad.addColorStop(0.75, 'rgba(232, 121, 249, 0.35)');
+        sGrad.addColorStop(1, 'rgba(255, 210, 76, 0.8)');
+        ctx.fillStyle = sGrad;
+        ctx.beginPath();
+        ctx.arc(0, -54, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffd24c';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+
+      if (f.blocking && f.shieldTimer <= 0 && f.state !== 'KO') {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(18, -56, 26, -Math.PI * 0.4, Math.PI * 0.4);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    function renderArena() {
+      ctx.save();
+      if (STATE.screenShake > 0.2) {
+        ctx.translate(
+          (Math.random() - 0.5) * STATE.screenShake,
+          (Math.random() - 0.5) * STATE.screenShake
+        );
+      }
+
+      drawHeroesHallArena();
+
+      for (const f of fighters) {
+        drawFighterSprite(f);
+      }
+
+      for (const sb of superBeams) {
+        const endX = sb.dir === 1 ? W + 20 : -20;
+        const thick = 38 * (sb.life / sb.maxLife) + 12;
+        ctx.save();
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.42)';
+        ctx.fillRect(Math.min(sb.x, endX), sb.y - thick, Math.abs(endX - sb.x), thick * 2);
+        ctx.fillStyle = '#ffd24c';
+        ctx.fillRect(Math.min(sb.x, endX), sb.y - thick * 0.55, Math.abs(endX - sb.x), thick * 1.1);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(Math.min(sb.x, endX), sb.y - thick * 0.22, Math.abs(endX - sb.x), thick * 0.44);
+        ctx.restore();
+      }
+
+      for (const pr of projectiles) {
+        ctx.save();
+        ctx.fillStyle = pr.color;
+        ctx.shadowColor = pr.color;
+        ctx.shadowBlur = 12;
+        if (pr.fighterId === 'victor_missile') {
+          ctx.beginPath();
+          ctx.roundRect(pr.x - 7, pr.y - 18, 14, 32, 5);
+          ctx.fill();
+        } else if (pr.fighterId === 'victor') {
+          ctx.beginPath();
+          ctx.arc(pr.x, pr.y, pr.radius, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(pr.x - 22, pr.y - 4, 44, 8);
+          ctx.fillStyle = pr.core;
+          ctx.fillRect(pr.x - 18, pr.y - 2, 36, 4);
+        }
+        ctx.restore();
+      }
+
+      for (const pt of particles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      for (const pop of popups) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+        ctx.font = `900 ${Math.round(15 * pop.scale)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+        ctx.lineWidth = 3.5;
+        ctx.strokeText(pop.text, pop.x, pop.y);
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, pop.x, pop.y);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    /* ========================================================================
+       10. UI EVENT LISTENERS, URL ?room= AUTO-JOIN & MAIN LOOP
+       ======================================================================== */
+    function switchMode(newMode) {
+      document.querySelectorAll('.mode-tab-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.mode === newMode);
+      });
+      STATE.mode = newMode;
+
+      const onlinePanel = document.getElementById('online-lobby-panel');
+      onlinePanel.classList.toggle('hidden', STATE.mode !== 'ONLINE');
+
+      if (STATE.mode !== 'ONLINE') {
+        teardownPeerSession();
+      }
+      if (STATE.mode === 'CPU') {
+        STATE.selectTarget = 'P1';
+      }
+      refreshRosterUI();
+    }
+
+    document.querySelectorAll('.mode-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sfx.unlock();
+        switchMode(btn.dataset.mode);
+      });
+    });
+
+    document.getElementById('btn-create-room').addEventListener('click', () => {
+      sfx.unlock();
+      createPeerRoom();
+    });
+
+    document.getElementById('btn-join-room').addEventListener('click', () => {
+      sfx.unlock();
+      joinPeerRoom(document.getElementById('room-code-input').value);
+    });
+
+    document.getElementById('btn-cancel-room').addEventListener('click', () => {
+      sfx.unlock();
+      teardownPeerSession();
+      setOnlineStatus('Room closed. Create a new room code or enter a friend\'s code.', 'info');
+    });
+
+    document.getElementById('btn-copy-code').addEventListener('click', () => {
+      sfx.unlock();
+      if (peerNet.roomCode) {
+        copyTextSafe(peerNet.roomCode, `Copied Room Code "${peerNet.roomCode}" to clipboard!`);
+      }
+    });
+
+    document.getElementById('btn-copy-link').addEventListener('click', () => {
+      sfx.unlock();
+      if (peerNet.inviteUrl) {
+        copyTextSafe(peerNet.inviteUrl, 'Copied Invite Link! Send it to your challenger.');
+      }
+    });
+
+    document.getElementById('btn-native-share').addEventListener('click', () => {
+      sfx.unlock();
+      if (!peerNet.inviteUrl) return;
+      if (navigator.share) {
+        navigator.share({
+          title: 'SUPERAVY SHOWDOWN: 1V1 ARENA',
+          text: `Join my 1v1 arena battle! Room Code: ${peerNet.roomCode}`,
+          url: peerNet.inviteUrl
+        }).catch(() => {});
+      } else {
+        copyTextSafe(peerNet.inviteUrl, 'Invite Link copied! Paste it into your message app.');
+      }
+    });
+
+    document.getElementById('slot-btn-p1').addEventListener('click', () => {
+      sfx.unlock();
+      if (STATE.mode === 'ONLINE' && peerNet.connected && peerNet.role === 'GUEST') return;
+      STATE.selectTarget = 'P1';
+      refreshRosterUI();
+    });
+
+    document.getElementById('slot-btn-p2').addEventListener('click', () => {
+      sfx.unlock();
+      if (STATE.mode === 'ONLINE' && peerNet.connected && peerNet.role === 'HOST') return;
+      STATE.selectTarget = 'P2';
+      refreshRosterUI();
+    });
+
+    document.querySelectorAll('.fighter-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        sfx.unlock();
+        sfx.playBlock();
+        const fid = card.dataset.fighter;
+
+        if (STATE.mode === 'ONLINE' && peerNet.connected) {
+          if (peerNet.role === 'HOST') {
+            STATE.p1Choice = fid;
+            STATE.p1Locked = false;
+            sendPeerPacket({ type: 'PICK', fighter: fid, locked: false });
+          } else {
+            STATE.p2Choice = fid;
+            STATE.p2Locked = false;
+            sendPeerPacket({ type: 'PICK', fighter: fid, locked: false });
+          }
+        } else if (STATE.selectTarget === 'P1') {
+          STATE.p1Choice = fid;
+        } else {
+          STATE.p2Choice = fid;
+        }
+        refreshRosterUI();
+      });
+    });
+
+    btnStartMatch.addEventListener('click', () => {
+      sfx.unlock();
+      if (STATE.mode === 'ONLINE' && peerNet.connected) {
+        if (peerNet.role === 'HOST') {
+          STATE.p1Locked = true;
+          sendPeerPacket({ type: 'PICK', fighter: STATE.p1Choice, locked: true });
+          if (STATE.p2Locked) {
+            startMatch(false);
+          } else {
+            refreshRosterUI();
+          }
+        } else {
+          STATE.p2Locked = true;
+          sendPeerPacket({ type: 'PICK', fighter: STATE.p2Choice, locked: true });
+          refreshRosterUI();
+        }
+        return;
+      }
+      startMatch(false);
+    });
+
+    document.getElementById('btn-rematch').addEventListener('click', () => {
+      sfx.unlock();
+      if (STATE.mode === 'ONLINE' && peerNet.connected) {
+        sendPeerPacket({ type: 'REMATCH' });
+      }
+      startMatch(false);
+    });
+
+    document.getElementById('btn-resume-match').addEventListener('click', resumeMatch);
+    document.getElementById('btn-pause-roster').addEventListener('click', returnToRoster);
+    document.getElementById('btn-result-roster').addEventListener('click', returnToRoster);
+
+    document.getElementById('btn-mute').addEventListener('click', () => {
+      sfx.unlock();
+      sfx.toggleMute();
+    });
+
+    document.getElementById('btn-pause').addEventListener('click', () => {
+      if (STATE.screen === 'FIGHTING') pauseMatch();
+      else if (STATE.screen === 'PAUSED') resumeMatch();
+    });
+
+    drawFighterPortraits();
+    refreshRosterUI();
+    initArenaSkyline();
+
+    // Auto-detect ?room=SUPER-XXXX invite URL on load
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const urlRoom = params.get('room');
+      if (urlRoom) {
+        switchMode('ONLINE');
+        joinPeerRoom(urlRoom);
+      }
+    } catch (e) {}
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      updateSimulation(dt);
+      renderArena();
+
+      requestAnimationFrame(loop);
+    }
+
+    requestAnimationFrame(loop);
+  } catch (err) {
+    console.error('SUPERAVY SHOWDOWN boot error:', err);
+  }
+});
+</script>
+</body>
+</html>
